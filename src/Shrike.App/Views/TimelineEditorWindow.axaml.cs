@@ -1174,8 +1174,20 @@ public partial class TimelineEditorWindow : Window
                 PlaceholderText = (cue.StartMs / 1000.0).ToString("0.0", inv) + "s",
             };
             box.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) OnCueTextEdited(box); };
-            var del = new Button { Content = "✕", Tag = idx, Margin = new Thickness(6, 0, 0, 0) };
+            var del = new Button { Tag = idx, Margin = new Thickness(6, 0, 0, 0), [ToolTip.TipProperty] = "Delete line" };
             del.Classes.Add("tool");
+            // Drawn rather than the "✕" character, which the bundled Inter font lacks (renders as a missing-glyph box).
+            var cross = new Avalonia.Controls.Shapes.Path
+            {
+                Width = 9,
+                Height = 9,
+                Stretch = Avalonia.Media.Stretch.Uniform,
+                StrokeThickness = 1.6,
+                StrokeLineCap = Avalonia.Media.PenLineCap.Round,
+                Data = Avalonia.Media.Geometry.Parse("M1,1 L9,9 M9,1 L1,9"),
+            };
+            cross.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, del.GetObservable(Button.ForegroundProperty));
+            del.Content = cross;
             del.Click += (_, _) => OnDeleteCue(del);
             Grid.SetColumn(del, 1);
             row.Children.Add(box);
