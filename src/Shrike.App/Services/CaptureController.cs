@@ -68,6 +68,9 @@ internal sealed class CaptureController
         _onOverlayShown = onOverlayShown;
     }
 
+    /// <summary>Opens the settings window (owned by the app); the editor's cog calls it.</summary>
+    public Action? OpenSettings { get; set; }
+
     /// <summary>
     /// Open the capture chooser at the cursor. The single hotkey and the tray both route here; the
     /// chosen mode then runs. This is the one entry point (and the seam where "Record" will slot in).
@@ -844,6 +847,7 @@ internal sealed class CaptureController
         // Wire the strip to the ring + re-open path (idempotent; the editor guards re-subscribe).
         editor.AttachRecentRing(_ring, OpenInEditor);
         editor.ConfigureNewCapture(RepeatLastCapture, ShowCaptureMenuFromEditor);
+        editor.ConfigureSettings(OpenSettings);
         editor.SetCapture(image);
 
         // A capture started from the editor minimises it out of shot; bring it back for the result.
@@ -861,5 +865,9 @@ internal sealed class CaptureController
 
         editor.Show();
         editor.Activate();
+
+        // Only fresh captures: re-opening one from the recent strip shouldn't overwrite the clipboard.
+        if (addToRing && _settings?.Current.CopyOnCapture != false)
+            editor.CopyCaptureOnOpen();
     }
 }

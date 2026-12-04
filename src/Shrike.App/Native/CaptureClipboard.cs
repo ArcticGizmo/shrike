@@ -18,4 +18,14 @@ internal static class CaptureClipboard
         var dib = ImageCodec.ToDibV5(image);
         return ClipboardImage.Set(ownerHwnd, png, dib);
     }
+
+    /// <summary>
+    /// PNG-encoding a full-screen capture takes long enough to stall a frame, so the encode runs on the
+    /// thread pool; hand the result to <see cref="Set"/> back on the UI thread.
+    /// </summary>
+    public static Task<(byte[] Png, byte[] Dib)> EncodeAsync(CapturedImage image) =>
+        Task.Run(() => (ImageCodec.Encode(image, ImageFormatKind.Png), ImageCodec.ToDibV5(image)));
+
+    public static bool Set(IntPtr ownerHwnd, (byte[] Png, byte[] Dib) data) =>
+        ClipboardImage.Set(ownerHwnd, data.Png, data.Dib);
 }

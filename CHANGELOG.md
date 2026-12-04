@@ -8,6 +8,18 @@ All notable changes to Shrike are recorded here, newest first. Dates are ISO-860
 
 ---
 
+## [v0.3.11] - 2026-12-04
+
+- New screenshots copy to the clipboard automatically (toggle in Settings)
+- Custom colour picker, with your picked colours remembered
+- Editor toolbar can dock to the left or right edge
+- Large-icon option for the editor toolbar
+- Settings cog in the screenshot editor
+- Editor and Settings fit small screens
+- Esc deselects a graphic first, then closes the editor
+
+---
+
 ## [v0.3.10] - 2026-10-23
 
 - Recordings no longer open with the countdown and frame
