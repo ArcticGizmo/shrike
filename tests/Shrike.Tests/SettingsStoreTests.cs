@@ -26,6 +26,7 @@ public class SettingsStoreTests
             var settings = new AppSettings
             {
                 CaptureHotkey = "Ctrl+Alt+P",
+                TextCaptureHotkey = "Alt+Shift+T",
                 DesktopBehaviour = DesktopBehaviour.NewWindowHere,
                 RingSize = 25,
                 RingByteCap = 256L * 1024 * 1024,
@@ -110,6 +111,12 @@ public class SettingsStoreTests
     public void Copy_on_capture_defaults_on()
     {
         Assert.True(AppSettings.Default.CopyOnCapture);
+    }
+
+    [Fact]
+    public void Text_capture_hotkey_defaults_unbound()
+    {
+        Assert.Equal("", AppSettings.Default.TextCaptureHotkey);
     }
 
     [Fact]

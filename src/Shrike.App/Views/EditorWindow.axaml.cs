@@ -64,6 +64,14 @@ public partial class EditorWindow : Window
 
     private static readonly string[] PresetColors = ["#F5A524", "#EF4444", "#4ADE80", "#60A5FA", "#EDE6DA"];
 
+    private Border? _textPanel;
+    private TextBlock? _textPanelInfo;
+    private TextBox? _textPanelText;
+    private IReadOnlyList<RecognizedLine>? _textLines;
+    private string _extractedText = "";
+    private readonly List<int> _textLineStarts = [];
+    private bool _extracting;
+
     private readonly List<Button> _toolButtons = [];
     private readonly List<Button> _strokeButtons = [];
     private readonly List<Button> _swatchButtons = [];
@@ -106,10 +114,16 @@ public partial class EditorWindow : Window
         _colorPicker.Committed += () => _colorFlyout.Hide();
         if (_customColorButton is not null) _customColorButton.Flyout = _colorFlyout;
 
+        _textPanel = this.FindControl<Border>("TextPanel");
+        _textPanelInfo = this.FindControl<TextBlock>("TextPanelInfo");
+        _textPanelText = this.FindControl<TextBox>("TextPanelText");
+
         if (_surface is not null)
         {
             _surface.ZoomChanged += RefreshZoomLabel;
             _surface.CropChanged += RefreshDimensions;
+            _surface.TextRegionPicked += OnTextRegionPicked;
+            _surface.TextLineClicked += OnTextLineClicked;
         }
 
         if (_toolbarScroller is not null)
@@ -286,6 +300,7 @@ public partial class EditorWindow : Window
         _lastSavedPath = null;
         _document = new AnnotationDocument();
 
+        CloseTextPanel();
         _surface?.SetContent(image, _document);
         // Open ready to draw: the pen is the most common first move on a fresh screenshot.
         if (_surface is not null) _surface.Tool = AnnotationTool.Freehand;
@@ -497,6 +512,146 @@ public partial class EditorWindow : Window
         SetStatus("Duplicated — drag to reposition");
     }
 
+    // ---- text extraction ----
+
+    private void OnExtractTextWhole(object? sender, RoutedEventArgs e) => _ = ExtractTextAsync(null);
+
+    private void OnExtractTextArea(object? sender, RoutedEventArgs e)
+    {
+        if (_surface is null || _capture is null) return;
+        _surface.BeginTextRegionPick();
+        RefreshActiveStates();
+        SetStatus("Drag a box over the text to extract · Esc to cancel");
+    }
+
+    private void OnTextRegionPicked(RectD? area)
+    {
+        RefreshActiveStates();
+        if (area is null)
+        {
+            SetStatus("No area picked — drag a box over the text");
+            return;
+        }
+        _ = ExtractTextAsync(area);
+    }
+
+    /// <summary>OCR the given area (image px), or the export area (crop if set, else the whole image) when null.</summary>
+    private async Task ExtractTextAsync(RectD? area)
+    {
+        if (_surface is null || _capture is null || _extracting) return;
+        if (!TextRecognizer.IsAvailable)
+        {
+            SetStatus("Text extraction needs a Windows language pack with OCR — Settings › Time & language › Language & region.");
+            return;
+        }
+
+        // Read the export view, not the raw capture, so text under a redaction can't be pulled back out.
+        var flattened = _surface.RenderFlattened() ?? _capture;
+        var source = Redaction.Apply(flattened, _document.RedactionRects());
+
+        var scan = area ?? _surface.CropRect ?? new RectD(0, 0, source.Width, source.Height);
+        var x = Math.Clamp((int)Math.Floor(scan.X), 0, source.Width - 1);
+        var y = Math.Clamp((int)Math.Floor(scan.Y), 0, source.Height - 1);
+        var w = Math.Clamp((int)Math.Ceiling(scan.X + scan.Width) - x, 1, source.Width - x);
+        var h = Math.Clamp((int)Math.Ceiling(scan.Y + scan.Height) - y, 1, source.Height - y);
+        var isWhole = x == 0 && y == 0 && w == source.Width && h == source.Height;
+        var input = isWhole ? source : source.Crop(new PixelBounds(source.Source.X + x, source.Source.Y + y, w, h));
+
+        var capture = _capture;
+        _extracting = true;
+        SetStatus("Reading text…");
+        try
+        {
+            var result = await Task.Run(() => TextRecognizer.RecognizeAsync(input));
+            if (!ReferenceEquals(capture, _capture)) return; // a different capture was opened meanwhile
+            if (result is null)
+            {
+                SetStatus("Text extraction isn't available on this machine.");
+                return;
+            }
+
+            var lines = result.Lines
+                .Select(l => l with { Bounds = l.Bounds with { X = l.Bounds.X + x, Y = l.Bounds.Y + y } })
+                .ToList();
+            ShowTextResults(lines, isWhole ? null : new RectD(x, y, w, h), result);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Text extraction failed: {ex.Message}");
+        }
+        finally
+        {
+            _extracting = false;
+        }
+    }
+
+    private void ShowTextResults(IReadOnlyList<RecognizedLine> lines, RectD? scannedArea, RecognitionResult result)
+    {
+        _textLines = lines;
+        _textLineStarts.Clear();
+        var offset = 0;
+        foreach (var line in lines)
+        {
+            _textLineStarts.Add(offset);
+            offset += line.Text.Length + 1;
+        }
+        _extractedText = string.Join("\n", lines.Select(l => l.Text));
+
+        if (_textPanelText is not null) _textPanelText.Text = _extractedText;
+        if (_textPanelInfo is not null)
+            _textPanelInfo.Text = lines.Count == 0
+                ? $"No text found · {result.Elapsed.TotalMilliseconds:0} ms · {result.Language}"
+                : $"{lines.Count} {(lines.Count == 1 ? "line" : "lines")} · {result.Elapsed.TotalMilliseconds:0} ms · {result.Language}\nClick a highlighted line on the image to copy it.";
+        if (_textPanel is not null) _textPanel.IsVisible = true;
+        _surface?.SetTextOverlay(lines, scannedArea);
+
+        SetStatus(lines.Count == 0
+            ? "No text found"
+            : $"Found {lines.Count} {(lines.Count == 1 ? "line" : "lines")} — click one on the image to copy it, or Copy all");
+    }
+
+    private void OnTextLineClicked(int index)
+    {
+        if (_textLines is null || index < 0 || index >= _textLines.Count) return;
+        var text = _textLines[index].Text;
+        CopyText(text, $"Copied “{Ellipsize(text, 60)}”");
+
+        // Mirror the click in the panel, unless the user has edited the text and the offsets no longer line up.
+        if (_textPanelText is not null && _textPanelText.Text == _extractedText)
+        {
+            _textPanelText.SelectionStart = _textLineStarts[index];
+            _textPanelText.SelectionEnd = _textLineStarts[index] + text.Length;
+        }
+    }
+
+    private void OnCopyAllText(object? sender, RoutedEventArgs e)
+    {
+        var text = _textPanelText?.Text ?? "";
+        if (text.Length == 0) { SetStatus("Nothing to copy"); return; }
+        CopyText(text, "Extracted text copied to clipboard.");
+    }
+
+    private void OnCloseTextPanel(object? sender, RoutedEventArgs e) => CloseTextPanel();
+
+    private void CloseTextPanel()
+    {
+        _textLines = null;
+        _extractedText = "";
+        _textLineStarts.Clear();
+        if (_textPanel is not null) _textPanel.IsVisible = false;
+        if (_textPanelText is not null) _textPanelText.Text = "";
+        if (_surface?.HasTextOverlay == true) _surface.SetTextOverlay(null, null);
+    }
+
+    private void CopyText(string text, string successStatus)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        SetStatus(ClipboardImage.SetText(hwnd, text) ? successStatus : "Couldn't reach the clipboard — try again.");
+    }
+
+    private static string Ellipsize(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";
+
     // ---- zoom ----
 
     private void OnZoomIn(object? sender, RoutedEventArgs e) => _surface?.ZoomIn();
@@ -631,12 +786,24 @@ public partial class EditorWindow : Window
         if (_surface?.IsEditingText == true || e.Handled) return;
         if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
-            // Two-step, like most editors: the first Esc lets go of a selected graphic, the next closes.
-            if (_surface?.HasSelection == true) _surface.ClearSelection();
+            // Each Esc backs out one layer, like most editors: an area pick, then a selected graphic, then
+            // the extracted-text panel, and only then the editor itself.
+            if (_surface?.IsPickingTextRegion == true)
+            {
+                _surface.CancelTextRegionPick();
+                RefreshActiveStates();
+                SetStatus("Text extraction cancelled");
+            }
+            else if (_surface?.HasSelection == true) _surface.ClearSelection();
+            else if (_textPanel?.IsVisible == true) CloseTextPanel();
             else Close();
             e.Handled = true;
+            return;
         }
-        else if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+
+        // The extracted-text panel is editable, so its keystrokes must not fire tool shortcuts.
+        if (e.Source is Visual source && source.FindAncestorOfType<TextBox>(includeSelf: true) is not null) return;
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
             if (e.Key == Key.Z && e.KeyModifiers.HasFlag(KeyModifiers.Shift)) Redo();
             else if (e.Key == Key.Z) Undo();

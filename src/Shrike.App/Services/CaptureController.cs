@@ -133,8 +133,8 @@ internal sealed class CaptureController
     private void RunChoice(CaptureMenuChoice choice, CapturedImage? frozen, int delaySeconds = 0)
     {
         // Remember the mode so the editor's quick "New capture" can repeat it. Recent just re-opens a
-        // shot, and Pipette produces a colour (not an image), so neither is a "capture" to repeat.
-        if (choice is not (CaptureMenuChoice.Recent or CaptureMenuChoice.Pipette))
+        // shot, and Pipette and CopyText produce a colour or text (not an image), so none is a "capture" to repeat.
+        if (choice is not (CaptureMenuChoice.Recent or CaptureMenuChoice.Pipette or CaptureMenuChoice.CopyText))
             _lastCaptureChoice = choice;
 
         switch (choice)
@@ -144,9 +144,15 @@ internal sealed class CaptureController
                 // region once things are where they want them — you shouldn't have to guess up front
                 // where a transient menu/tooltip will appear.
                 if (delaySeconds > 0)
-                    StartDelayedRegionSelection(delaySeconds);
+                    StartDelayedRegionSelection(delaySeconds, BeginRegionCapture);
                 else
                     BeginRegionCapture(frozen);
+                break;
+            case CaptureMenuChoice.CopyText:
+                if (delaySeconds > 0)
+                    StartDelayedRegionSelection(delaySeconds, BeginTextCapture);
+                else
+                    BeginTextCapture(frozen);
                 break;
             case CaptureMenuChoice.Monitor:
                 RunStillCapture(MonitorUnderCursorBounds(), frozen, delaySeconds);
@@ -211,7 +217,7 @@ internal sealed class CaptureController
     /// user has arranged the screen (opened a menu, hovered a tooltip) — open region selection on a FRESH
     /// snapshot and crop the pick. Framing afterwards means you never have to guess where transient UI will
     /// land. The pill sits on the monitor under the cursor since no region exists to anchor it.</summary>
-    private void StartDelayedRegionSelection(int seconds)
+    private void StartDelayedRegionSelection(int seconds, Action<CapturedImage?> beginSelection)
     {
         _delayPill?.Close();
         var pill = new DelayCountdownWindow(seconds, MonitorContaining(MonitorUnderCursorBounds()));
@@ -223,7 +229,7 @@ internal sealed class CaptureController
             // Let the pill leave the screen, then freeze fresh and let the user pick: passing null makes
             // StartRegionSelection grab a NEW snapshot at this moment, so the loupe + crop match the
             // now-arranged screen rather than the stale plate from when the chooser opened.
-            RunAfter(TimeSpan.FromMilliseconds(80), () => BeginRegionCapture(null));
+            RunAfter(TimeSpan.FromMilliseconds(80), () => beginSelection(null));
         };
         pill.Cancelled += () => { if (ReferenceEquals(_delayPill, pill)) _delayPill = null; };
         pill.Start();
@@ -259,6 +265,11 @@ internal sealed class CaptureController
     /// <summary>Show a region-selection overlay on each monitor, then take a screenshot of the pick.</summary>
     public void BeginRegionCapture(CapturedImage? frozen = null)
         => StartRegionSelection(frozen, OnRegionSelected, showFrozen: true);
+
+    /// <summary>Show a region-selection overlay on each monitor, then read the text in the pick and put it on
+    /// the clipboard — no editor. The menu's "T" and the optional copy-text hotkey both land here.</summary>
+    public void BeginTextCapture(CapturedImage? frozen = null)
+        => StartRegionSelection(frozen, OnTextRegionSelected, showFrozen: true);
 
     /// <summary>Show a region-selection overlay on each monitor, then open the recording setup step. The
     /// live desktop stays visible here, since a recording captures live rather than from the snapshot.</summary>
@@ -473,6 +484,49 @@ internal sealed class CaptureController
         }
 
         CaptureAndEdit(region);
+    }
+
+    private async void OnTextRegionSelected(PixelBounds region)
+    {
+        // Crop synchronously: the overlays' teardown releases the frozen snapshot on the next dispatcher turn.
+        CapturedImage image;
+        try { image = _frozen?.Crop(region) ?? ScreenCapture.Capture(region); }
+        catch
+        {
+            try { image = ScreenCapture.Capture(region); }
+            catch { return; }
+        }
+
+        RecognitionResult? result;
+        try { result = await Task.Run(() => TextRecognizer.RecognizeAsync(image)); }
+        catch (Exception ex)
+        {
+            ToastWindow.Show($"Couldn't read text: {ex.Message}");
+            return;
+        }
+
+        if (result is null)
+        {
+            ToastWindow.Show("Copying text needs a Windows language pack with OCR (Settings › Time & language).");
+            return;
+        }
+        if (result.Lines.Count == 0)
+        {
+            ToastWindow.Show("No text found in that area");
+            return;
+        }
+
+        var text = string.Join(Environment.NewLine, result.Lines.Select(l => l.Text));
+        if (!ClipboardImage.SetText(IntPtr.Zero, text))
+        {
+            ToastWindow.Show("Clipboard busy — try again");
+            return;
+        }
+
+        var first = result.Lines[0].Text;
+        ToastWindow.Show(result.Lines.Count == 1
+            ? $"Copied “{(first.Length <= 50 ? first : first[..49] + "…")}”"
+            : $"Copied {result.Lines.Count} lines of text");
     }
 
     // ---- recording (M4.3) ----

@@ -84,13 +84,4 @@ public static class UpdateChecker
         await manager.DownloadUpdatesAsync(info).ConfigureAwait(false);
         manager.ApplyUpdatesAndRestart(info.TargetFullRelease);
     }
-
-    /// <summary>A one-line notice when a newer release exists, else null. Used by the launch check.</summary>
-    public static async Task<string?> CheckAsync()
-    {
-        var result = await CheckDetailedAsync().ConfigureAwait(false);
-        return result.Availability == UpdateAvailability.Available
-            ? $"Update available: v{result.AvailableVersion} — you have v{result.CurrentVersion}"
-            : null;
-    }
 }

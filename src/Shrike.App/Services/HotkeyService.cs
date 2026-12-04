@@ -5,20 +5,24 @@ using Shrike.Core.Hotkeys;
 namespace Shrike.App.Services;
 
 /// <summary>
-/// Owns the app's global hotkey: a single rebindable shortcut that opens the capture chooser (default
-/// <c>Alt+Shift+Q</c>), which can be unbound. <see cref="Apply"/> re-registers from the current settings,
-/// so a rebind in the settings window takes effect immediately. Must be constructed and driven on the
-/// Avalonia UI thread (see <see cref="MessageWindow"/>).
+/// Owns the app's global hotkeys: the capture chooser (default <c>Alt+Shift+Q</c>) and the optional
+/// "copy text from a region" shortcut (unbound by default). Either can be unbound. <see cref="Apply"/>
+/// re-registers from the current settings, so a rebind in the settings window takes effect immediately.
+/// Must be constructed and driven on the Avalonia UI thread (see <see cref="MessageWindow"/>).
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class HotkeyService : IDisposable
 {
     private const int CaptureHotkeyId = 1;
+    private const int TextCaptureHotkeyId = 2;
 
     private MessageWindow? _window;
 
     /// <summary>Raised on the UI thread when the capture-chooser hotkey fires.</summary>
     public event Action? CaptureRequested;
+
+    /// <summary>Raised on the UI thread when the copy-text hotkey fires.</summary>
+    public event Action? TextCaptureRequested;
 
     public void Start()
     {
@@ -26,14 +30,45 @@ internal sealed class HotkeyService : IDisposable
         _window.HotkeyPressed += OnHotkeyPressed;
     }
 
-    /// <summary>Register (or re-register) the capture hotkey from its settings string. A bad/empty string
-    /// is simply left unbound — never fatal.</summary>
-    public void Apply(string? captureHotkey)
+    private string? _captureHotkey;
+    private string? _textCaptureHotkey;
+    private bool _suspended;
+
+    /// <summary>Register (or re-register) the hotkeys from their settings strings. A bad/empty string is
+    /// simply left unbound — never fatal. While suspended the strings are only remembered.</summary>
+    public void Apply(string? captureHotkey, string? textCaptureHotkey)
+    {
+        _captureHotkey = captureHotkey;
+        _textCaptureHotkey = textCaptureHotkey;
+        if (!_suspended) Reregister();
+    }
+
+    /// <summary>Release every hotkey, so a chord recorder can see keys Windows would otherwise route here.</summary>
+    public void Suspend()
+    {
+        _suspended = true;
+        Unregister();
+    }
+
+    public void Resume()
+    {
+        _suspended = false;
+        Reregister();
+    }
+
+    private void Reregister()
     {
         if (_window is null) return;
+        Unregister();
+        Register(CaptureHotkeyId, _captureHotkey);
+        Register(TextCaptureHotkeyId, _textCaptureHotkey);
+    }
 
+    private void Unregister()
+    {
+        if (_window is null) return;
         _window.UnregisterHotkey(CaptureHotkeyId);
-        Register(CaptureHotkeyId, captureHotkey);
+        _window.UnregisterHotkey(TextCaptureHotkeyId);
     }
 
     private void Register(int id, string? text)
@@ -54,6 +89,7 @@ internal sealed class HotkeyService : IDisposable
         switch (id)
         {
             case CaptureHotkeyId: CaptureRequested?.Invoke(); break;
+            case TextCaptureHotkeyId: TextCaptureRequested?.Invoke(); break;
         }
     }
 

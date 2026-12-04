@@ -81,10 +81,11 @@ public partial class App : Application
             {
                 _hotkeys = new HotkeyService();
                 _hotkeys.CaptureRequested += () => _capture?.ShowCaptureMenu();
+                _hotkeys.TextCaptureRequested += () => _capture?.BeginTextCapture();
                 _hotkeys.Start();
-                _hotkeys.Apply(_settings!.Current.CaptureHotkey);
+                _hotkeys.Apply(_settings!.Current.CaptureHotkey, _settings.Current.TextCaptureHotkey);
                 // Re-register whenever the user rebinds in the settings window.
-                _settings.Changed += ns => _hotkeys?.Apply(ns.CaptureHotkey);
+                _settings.Changed += ns => _hotkeys?.Apply(ns.CaptureHotkey, ns.TextCaptureHotkey);
             }
 
             // Forwarded actions from a second launch arrive on a pool thread — marshal to the UI thread.
@@ -110,7 +111,7 @@ public partial class App : Application
                     catch { /* best effort */ }
                 });
 
-            // Notify-only update check in the background (no-op on dev builds). A quiet toast if newer.
+            // Notify-only update check in the background (no-op on dev builds). A Windows notification if newer.
             CheckForUpdatesInBackground();
 
             // If this is the first launch after an update, show what changed.
@@ -199,7 +200,7 @@ public partial class App : Application
         if (!OperatingSystem.IsWindows() || _settings is null) return null;
         if (_settingsWindow is not null) { _settingsWindow.Activate(); return _settingsWindow; }
 
-        var win = new SettingsWindow(_settings);
+        var win = new SettingsWindow(_settings, _hotkeys);
         win.Closed += (_, _) => { if (ReferenceEquals(_settingsWindow, win)) _settingsWindow = null; };
         _settingsWindow = win;
         win.Show();
@@ -211,17 +212,39 @@ public partial class App : Application
     /// so the result lands where the user can also install it.</summary>
     private void OpenSettingsAndCheckForUpdates() => OpenSettings()?.CheckForUpdates();
 
-    private static void CheckForUpdatesInBackground()
+    // Dev builds aren't Velopack-installed, so the real check is always a no-op there; this env var stands in
+    // a pretend newer version so the notification can be tried out.
+    private const string DevFakeUpdateEnvVar = "SHRIKE_DEV_FAKE_UPDATE";
+
+    private void CheckForUpdatesInBackground()
     {
         if (!OperatingSystem.IsWindows()) return;
         _ = Task.Run(async () =>
         {
-            string? notice;
-            try { notice = await UpdateChecker.CheckAsync(); }
+            var fake = AppProfile.IsDev ? Environment.GetEnvironmentVariable(DevFakeUpdateEnvVar) : null;
+            UpdateCheckResult result;
+            try
+            {
+                result = string.IsNullOrWhiteSpace(fake)
+                    ? await UpdateChecker.CheckDetailedAsync()
+                    : new UpdateCheckResult
+                    {
+                        Availability = UpdateAvailability.Available,
+                        CurrentVersion = AppVersion.Current,
+                        AvailableVersion = fake.Trim().TrimStart('v'),
+                    };
+            }
             catch { return; }   // never let a flaky feed disturb a normal launch
-            if (notice is not null)
-                Dispatcher.UIThread.Post(() => ToastWindow.Show(notice));
+            if (result.Availability == UpdateAvailability.Available)
+                Dispatcher.UIThread.Post(() => NotifyUpdateAvailable(result.CurrentVersion, result.AvailableVersion));
         });
+    }
+
+    private void NotifyUpdateAvailable(string? current, string? available)
+    {
+        var body = $"Shrike v{available} is ready to install — you have v{current}.";
+        if (!WindowsNotifications.TryShow("Update available", body, "View update", OpenSettingsAndCheckForUpdates))
+            ToastWindow.Show($"Update available: v{available} — you have v{current}");
     }
 
     // The changelog sections released since the version that last ran here — or null when there's nothing

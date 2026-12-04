@@ -63,6 +63,38 @@ public sealed record Hotkey(HotkeyModifiers Modifiers, string Key)
         return new Hotkey(mods, key);
     }
 
+    /// <summary>
+    /// The hotkey a recorded key press would make, or null with a user-facing <paramref name="problem"/>.
+    /// A global hotkey swallows its keys in every app, so a letter or digit needs Ctrl, Alt or Win (bare or
+    /// Shift-only it would break typing), and F1–F12 need some modifier since apps use them bare. F13–F24
+    /// exist only on macro pads and remaps, so they may stand alone.
+    /// </summary>
+    public static Hotkey? TryFromChord(HotkeyModifiers modifiers, string key, out string? problem)
+    {
+        var k = key.ToUpperInvariant();
+        if (!IsSupportedKey(k))
+        {
+            problem = "That key can't be a shortcut — use a letter, number or F-key.";
+            return null;
+        }
+
+        var isFKey = k.Length > 1;
+        var strong = HotkeyModifiers.Control | HotkeyModifiers.Alt | HotkeyModifiers.Win;
+        var ok = isFKey
+            ? modifiers != HotkeyModifiers.None || int.Parse(k.AsSpan(1)) >= 13
+            : (modifiers & strong) != 0;
+        if (!ok)
+        {
+            problem = isFKey
+                ? "Add Ctrl, Alt, Shift or Win — apps use that F-key on its own."
+                : "Add Ctrl, Alt or Win — otherwise that key would stop working for typing.";
+            return null;
+        }
+
+        problem = null;
+        return new Hotkey(modifiers, k);
+    }
+
     /// <summary>The Win32 <c>fsModifiers</c> mask, with <c>MOD_NOREPEAT</c> so held keys fire once.</summary>
     public uint ToWin32Modifiers() => (uint)Modifiers | MOD_NOREPEAT;
 

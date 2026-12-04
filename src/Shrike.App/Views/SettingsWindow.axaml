@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Shrike.App.Controls"
         x:Class="Shrike.App.Views.SettingsWindow"
         Title="Shrike — Settings"
         Width="520" SizeToContent="Height"
@@ -42,43 +43,50 @@
     <!-- Scrolls when the window is clamped to a short screen (SizeToContent stops at the work area). -->
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="20" Spacing="14">
-        <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12">
+        <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12">
 
             <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Capture hotkey" />
-            <TextBox   Grid.Row="0" Grid.Column="1" Name="CaptureHotkeyBox" PlaceholderText="e.g. Alt+Shift+Q" />
+            <controls:HotkeyPicker Grid.Row="0" Grid.Column="1" Name="CaptureHotkeyPicker" />
 
-            <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="When re-opening" />
-            <ComboBox  Grid.Row="1" Grid.Column="1" Name="DesktopBox" HorizontalAlignment="Stretch" />
+            <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="Copy text hotkey" VerticalAlignment="Top" Margin="0,6,0,0" />
+            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+                <controls:HotkeyPicker Name="TextCaptureHotkeyPicker" />
+                <TextBlock Classes="hint" TextWrapping="Wrap"
+                           Text="Skips the menu: drag over some text and it's copied to the clipboard." />
+            </StackPanel>
 
-            <TextBlock Grid.Row="2" Grid.Column="0" Classes="label" Text="Recent captures" />
-            <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <TextBlock Grid.Row="2" Grid.Column="0" Classes="label" Text="When re-opening" />
+            <ComboBox  Grid.Row="2" Grid.Column="1" Name="DesktopBox" HorizontalAlignment="Stretch" />
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Classes="label" Text="Recent captures" />
+            <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="8">
                 <NumericUpDown Name="RingSizeBox" Minimum="1" Maximum="100" Increment="1" Width="120" FormatString="0" />
                 <TextBlock Classes="hint" VerticalAlignment="Center" Text="kept in memory (applies on restart)" />
             </StackPanel>
 
-            <TextBlock Grid.Row="3" Grid.Column="0" Classes="label" Text="Default format" />
-            <ComboBox  Grid.Row="3" Grid.Column="1" Name="FormatBox" HorizontalAlignment="Stretch" />
+            <TextBlock Grid.Row="4" Grid.Column="0" Classes="label" Text="Default format" />
+            <ComboBox  Grid.Row="4" Grid.Column="1" Name="FormatBox" HorizontalAlignment="Stretch" />
 
-            <TextBlock Grid.Row="4" Grid.Column="0" Classes="label" Text="Save folder" />
-            <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Row="5" Grid.Column="0" Classes="label" Text="Save folder" />
+            <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*,Auto">
                 <TextBox Grid.Column="0" Name="SaveDirBox" PlaceholderText="Ask each time" />
                 <Button  Grid.Column="1" Classes="tool" Content="Browse…" Click="OnBrowse" Margin="8,0,0,0" />
             </Grid>
 
-            <StackPanel Grid.Row="5" Grid.Column="1" Spacing="8">
+            <StackPanel Grid.Row="6" Grid.Column="1" Spacing="8">
                 <CheckBox Name="CopyOnCaptureBox" Content="Copy screenshots to the clipboard automatically" />
                 <CheckBox Name="AutostartBox" Content="Launch Shrike at login" />
                 <CheckBox Name="ChangelogBox" Content="Show what's new after updates" />
             </StackPanel>
 
-            <TextBlock Grid.Row="6" Grid.Column="0" Classes="label" Text="Editor toolbar" VerticalAlignment="Top" Margin="0,6,0,0" />
-            <StackPanel Grid.Row="6" Grid.Column="1" Spacing="8">
+            <TextBlock Grid.Row="7" Grid.Column="0" Classes="label" Text="Editor toolbar" VerticalAlignment="Top" Margin="0,6,0,0" />
+            <StackPanel Grid.Row="7" Grid.Column="1" Spacing="8">
                 <ComboBox Name="ToolbarPositionBox" HorizontalAlignment="Stretch" />
                 <CheckBox Name="LargeIconsBox" Content="Large icons (2×) — easier to see and tap" />
             </StackPanel>
 
-            <TextBlock Grid.Row="7" Grid.Column="0" Classes="label" Text="Captions" />
-            <StackPanel Grid.Row="7" Grid.Column="1" Spacing="4">
+            <TextBlock Grid.Row="8" Grid.Column="0" Classes="label" Text="Captions" />
+            <StackPanel Grid.Row="8" Grid.Column="1" Spacing="4">
                 <Button Classes="tool" Content="Manage transcription models…" Click="OnManageModels" HorizontalAlignment="Left" />
                 <TextBlock Classes="hint" Text="Download a local model for auto-captions (nothing is uploaded)." />
             </StackPanel>

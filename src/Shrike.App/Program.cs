@@ -22,10 +22,14 @@ internal static class Program
 
         // Velopack install/update lifecycle hook — must run before Avalonia/single-instance. A no-op on a
         // normal launch; during an update it re-asserts the autostart entry so the login Run key points at
-        // the new version (otherwise it would keep launching the old one). Windows-only, matching autostart.
+        // the new version (otherwise it would keep launching the old one), and on uninstall it removes the
+        // notification app ID Shrike registered. Windows-only, matching autostart.
         var velopack = VelopackApp.Build();
         if (OperatingSystem.IsWindows())
+        {
             velopack.OnAfterUpdateFastCallback(_ => Autostart.Apply(new SettingsStore().Load().Autostart));
+            velopack.OnBeforeUninstallFastCallback(_ => WindowsNotifications.Unregister());
+        }
         velopack.Run();
 
         // Headless diagnostic: list every detected monitor (bounds + DPI scale). No pixels captured.

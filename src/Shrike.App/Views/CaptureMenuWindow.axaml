@@ -109,6 +109,13 @@
                     <TextBlock Grid.Column="1" Name="RecentText" Text="Recent captures" Margin="8,0,0,0" />
                 </Grid>
             </Button>
+            <Button Name="TextButton" Classes="mode" Click="OnCopyText">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <TextBlock Grid.Column="0" Classes="key" Text="T" />
+                    <TextBlock Grid.Column="1" Text="Copy text from region" Margin="8,0,0,0" />
+                    <TextBlock Grid.Column="2" Name="TextBadge" Classes="badge" IsVisible="False" />
+                </Grid>
+            </Button>
 
             <Border Height="1" Background="#322A1E" Margin="4,5" />
 
@@ -121,7 +128,7 @@
                 </Grid>
             </Button>
 
-            <TextBlock Text="1–6 pick  ·  D delay  ·  Esc cancel" FontSize="11" Foreground="#8A7C68"
+            <TextBlock Text="1–6 / T pick  ·  D delay  ·  Esc cancel" FontSize="11" Foreground="#8A7C68"
                        Margin="6,5,0,2" />
         </StackPanel>
     </Border>

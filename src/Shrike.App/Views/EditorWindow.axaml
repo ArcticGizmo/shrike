@@ -236,6 +236,30 @@
 
                 <Border Classes="sep" />
 
+                <!-- Extract text: main button reads the whole image; caret offers picking an area. The "tool"
+                     class gives it the tool sizing and large-icon scaling; it never becomes the active tool. -->
+                <Grid ColumnDefinitions="Auto,Auto" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Button Classes="tool" CornerRadius="7,0,0,7" Click="OnExtractTextWhole"
+                            ToolTip.Tip="Extract text from the image">
+                        <Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6"
+                              StrokeLineCap="Round" StrokeJoin="Round"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Data="M1,5 L1,1 L5,1 M13,1 L17,1 L17,5 M17,13 L17,17 L13,17 M5,17 L1,17 L1,13 M5.5,5.5 L12.5,5.5 M9,5.5 L9,12.5" />
+                    </Button>
+                    <Button Grid.Column="1" Classes="action" Content="▾" Padding="6,0" VerticalAlignment="Stretch"
+                            VerticalContentAlignment="Center"
+                            CornerRadius="0,7,7,0" Margin="1,0,0,0" ToolTip.Tip="Extract text from…">
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuItem Header="Whole image" Click="OnExtractTextWhole" />
+                                <MenuItem Header="Select an area…" Click="OnExtractTextArea" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+
+                <Border Classes="sep" />
+
                 <WrapPanel Classes="group">
                 <Button Classes="swatch" Tag="#F5A524" Background="#F5A524" Click="OnColorClick" />
                 <Button Classes="swatch" Tag="#EF4444" Background="#EF4444" Click="OnColorClick" />
@@ -286,7 +310,7 @@
                 <WrapPanel Classes="group">
                 <Button Classes="action" Content="−" Click="OnZoomOut" ToolTip.Tip="Zoom out (Ctrl+-)" />
                 <Button Name="ZoomLabel" Classes="action" Content="Fit" Click="OnZoomFit"
-                        MinWidth="48" ToolTip.Tip="Fit to window (Ctrl+0)" />
+                        MinWidth="48" HorizontalContentAlignment="Center" ToolTip.Tip="Fit to window (Ctrl+0)" />
                 <Button Classes="action" Content="+" Click="OnZoomIn" ToolTip.Tip="Zoom in (Ctrl++)" />
                 <Button Classes="action" Content="100%" Click="OnZoomActual" ToolTip.Tip="Actual size (Ctrl+1)" />
                 </WrapPanel>
@@ -322,6 +346,29 @@
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <StackPanel Name="RecentItems" Orientation="Horizontal" Spacing="6" />
             </ScrollViewer>
+        </Border>
+
+        <!-- Extracted text (hidden until an extraction runs) -->
+        <Border Name="TextPanel" DockPanel.Dock="Right" Width="320" Background="#1A1510"
+                BorderBrush="#322A1E" BorderThickness="1,0,0,0" Padding="10" IsVisible="False">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+                    <TextBlock Text="Extracted text" FontWeight="SemiBold" FontSize="13"
+                               Foreground="#EDE6DA" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="action" Padding="8,6"
+                            Click="OnCloseTextPanel" ToolTip.Tip="Close (Esc)">
+                        <Path Width="9" Height="9" Stretch="Uniform" StrokeThickness="1.6" StrokeLineCap="Round"
+                              Stroke="{Binding $parent[Button].Foreground}" Data="M1,1 L9,9 M9,1 L1,9" />
+                    </Button>
+                </Grid>
+                <TextBlock Name="TextPanelInfo" DockPanel.Dock="Top" FontSize="11" Foreground="#8A7C68"
+                           TextWrapping="Wrap" Margin="0,0,0,8" />
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+                    <Button Classes="action" Content="Copy all" Click="OnCopyAllText" />
+                </StackPanel>
+                <TextBox Name="TextPanelText" AcceptsReturn="True" TextWrapping="Wrap" FontSize="12"
+                         VerticalContentAlignment="Top" />
+            </DockPanel>
         </Border>
 
         <!-- Drawing surface, with the "Copied" confirmation that briefly dims it after any image copy. -->
