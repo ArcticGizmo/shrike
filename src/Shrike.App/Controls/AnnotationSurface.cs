@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Shrike.App.Imaging;
+using Shrike.App.Services;
 using Shrike.Core.Annotations;
 using Shrike.Core.Capture;
 using Path = Avalonia.Controls.Shapes.Path;
@@ -29,6 +30,8 @@ public enum AnnotationTool
     Text,
     StepBadge,
     Crop,
+    /// <summary>Transient: drag out an area to extract text from, then return to the previous tool.</summary>
+    TextRegion,
 }
 
 /// <summary>
@@ -119,6 +122,19 @@ public sealed class AnnotationSurface : UserControl
     private RectD _cropOriginal;   // crop rect (image px) when the handle drag began
     private Point _cropDragStart;  // canvas point where the handle drag began
 
+    // ---- text extraction (area pick + recognised-line overlay) ----
+    private AnnotationTool _toolBeforeTextRegion = AnnotationTool.None;
+    private IReadOnlyList<RecognizedLine>? _textLines;
+    private RectD? _textRegion;
+    private static readonly Cursor CrossCursor = new(StandardCursorType.Cross);
+    private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
+
+    /// <summary>Raised with the area (image px) the user dragged out after <see cref="BeginTextRegionPick"/>, or null for a click.</summary>
+    public event Action<RectD?>? TextRegionPicked;
+
+    /// <summary>Raised with the index of an overlay line the user clicked.</summary>
+    public event Action<int>? TextLineClicked;
+
     private AnnotationTool _tool = AnnotationTool.None;
 
     /// <summary>Active tool. Switching tools commits any text edit in progress.</summary>
@@ -180,6 +196,9 @@ public sealed class AnnotationSurface : UserControl
     public void SetContent(CapturedImage image, AnnotationDocument document)
     {
         CancelTextEdit();
+        CancelTextRegionPick();
+        _textLines = null;
+        _textRegion = null;
         _selectedIndex = -1;
         _cropRect = null;
         if (_document is not null) _document.Changed -= Rerender;
@@ -235,6 +254,7 @@ public sealed class AnnotationSurface : UserControl
 
         DrawSelectionHandles();
         DrawCropMask();
+        DrawTextOverlay();
     }
 
     /// <summary>
@@ -469,6 +489,7 @@ public sealed class AnnotationSurface : UserControl
         var end = e.GetPosition(_canvas);
 
         if (Tool == AnnotationTool.Crop) { SetCropFromDrag(_dragStart, end); return; }
+        if (Tool == AnnotationTool.TextRegion) { FinishTextRegionPick(_dragStart, end); return; }
 
         var annotation = BuildAnnotation(_dragStart, end);
         if (annotation is not null)
@@ -929,6 +950,102 @@ public sealed class AnnotationSurface : UserControl
         }
     }
 
+    // ---- text extraction (editor-only UI: never part of the export) ----
+
+    /// <summary>The export crop (image px), or null when uncropped.</summary>
+    public RectD? CropRect => _cropRect;
+
+    public bool IsPickingTextRegion => _tool == AnnotationTool.TextRegion;
+
+    public bool HasTextOverlay => _textLines is not null;
+
+    /// <summary>Arm a one-shot drag that reports an area via <see cref="TextRegionPicked"/>, then restores the current tool.</summary>
+    public void BeginTextRegionPick()
+    {
+        if (_tool != AnnotationTool.TextRegion) _toolBeforeTextRegion = _tool;
+        Tool = AnnotationTool.TextRegion;
+        Cursor = CrossCursor;
+        Rerender(); // overlay lines stop catching clicks so the drag can start on top of them
+    }
+
+    public void CancelTextRegionPick()
+    {
+        if (_tool != AnnotationTool.TextRegion) return;
+        if (_preview is not null) { _canvas.Children.Remove(_preview); _preview = null; }
+        _dragging = false;
+        Tool = _toolBeforeTextRegion;
+        Rerender();
+    }
+
+    private void FinishTextRegionPick(Point start, Point end)
+    {
+        Tool = _toolBeforeTextRegion;
+        Rerender();
+        if (_image is null) return;
+
+        var a = ToImage(start);
+        var b = ToImage(end);
+        var x0 = Math.Clamp(Math.Min(a.X, b.X), 0, _image.Width);
+        var y0 = Math.Clamp(Math.Min(a.Y, b.Y), 0, _image.Height);
+        var x1 = Math.Clamp(Math.Max(a.X, b.X), 0, _image.Width);
+        var y1 = Math.Clamp(Math.Max(a.Y, b.Y), 0, _image.Height);
+        TextRegionPicked?.Invoke(x1 - x0 < 4 || y1 - y0 < 4 ? null : new RectD(x0, y0, x1 - x0, y1 - y0));
+    }
+
+    /// <summary>Show recognised lines (image px) as clickable boxes, plus a dashed outline of the scanned area. Null clears.</summary>
+    public void SetTextOverlay(IReadOnlyList<RecognizedLine>? lines, RectD? scannedArea)
+    {
+        _textLines = lines;
+        _textRegion = lines is null ? null : scannedArea;
+        Rerender();
+    }
+
+    private void DrawTextOverlay()
+    {
+        if (_textLines is null) return;
+
+        if (_textRegion is { } r)
+        {
+            _canvas.Children.Add(PlaceBox(new Rectangle
+            {
+                Stroke = Brushes.White,
+                StrokeThickness = 1,
+                StrokeDashArray = new AvaloniaList<double> { 4, 3 },
+                IsHitTestVisible = false,
+            }, r.X * Scale, r.Y * Scale, r.Width * Scale, r.Height * Scale));
+        }
+
+        var idle = new SolidColorBrush(Color.FromArgb(0x30, 0xF5, 0xA5, 0x24));
+        var hover = new SolidColorBrush(Color.FromArgb(0x70, 0xF5, 0xA5, 0x24));
+        var edge = new SolidColorBrush(Color.FromArgb(0xB0, 0xF5, 0xA5, 0x24));
+        const double pad = 2;
+        var clickable = Tool != AnnotationTool.TextRegion;
+
+        for (var i = 0; i < _textLines.Count; i++)
+        {
+            var index = i;
+            var line = _textLines[i];
+            var box = new Border
+            {
+                Background = idle,
+                BorderBrush = edge,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(2),
+                Cursor = HandCursor,
+                IsHitTestVisible = clickable,
+                [ToolTip.TipProperty] = line.Text,
+            };
+            PlaceBox(box,
+                line.Bounds.X * Scale - pad, line.Bounds.Y * Scale - pad,
+                line.Bounds.Width * Scale + pad * 2, line.Bounds.Height * Scale + pad * 2);
+            box.PointerEntered += (_, _) => box.Background = hover;
+            box.PointerExited += (_, _) => box.Background = idle;
+            // Handled so the click copies the line instead of also starting a stroke on the canvas.
+            box.PointerPressed += (_, e) => { e.Handled = true; TextLineClicked?.Invoke(index); };
+            _canvas.Children.Add(box);
+        }
+    }
+
     // ---- click-to-place tools (text, step badges) ----
 
     /// <summary>Drop an in-place TextBox at the click; it commits to a <see cref="TextAnnotation"/>.</summary>
@@ -1150,7 +1267,7 @@ public sealed class AnnotationSurface : UserControl
             AnnotationTool.Line => new Path { Stroke = brush, StrokeThickness = thickness, Data = LineGeometry(start, current, false) },
             AnnotationTool.Arrow => new Path { Stroke = brush, StrokeThickness = thickness, Data = LineGeometry(start, current, true) },
             AnnotationTool.Freehand => FreehandPreview(brush, thickness),
-            AnnotationTool.Crop => PlaceBox(new Rectangle
+            AnnotationTool.Crop or AnnotationTool.TextRegion => PlaceBox(new Rectangle
             {
                 Stroke = Brushes.White,
                 StrokeThickness = 1,
