@@ -1,19 +1,24 @@
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Shrike.App.Controls;
 using Shrike.App.Imaging;
 using Shrike.App.Native;
+using Shrike.App.Services;
 using Shrike.Core.Annotations;
 using Shrike.Core.Capture;
 using Shrike.Core.Imaging;
+using Shrike.Core.Settings;
 
 namespace Shrike.App.Views;
 
@@ -32,6 +37,7 @@ public partial class EditorWindow : Window
     private Action<CapturedImage>? _openInEditor;
     private Action? _repeatLastCapture;
     private Action? _showCaptureMenu;
+    private Action? _openSettings;
 
     private AnnotationSurface? _surface;
     private TextBlock? _dimensions;
@@ -41,11 +47,35 @@ public partial class EditorWindow : Window
     private Button? _zoomLabel;
     private Border? _recentStrip;
     private StackPanel? _recentItems;
+    private Border? _toolbar;
+    private ScrollViewer? _toolbarScroller;
+    private StackPanel? _toolbarItems;
+    private SlimScrollBar? _toolbarScrollBar;
+    private Button? _newCaptureButton;
+    private Border? _copiedFlash;
+    private Button? _customColorButton;
+    private Avalonia.Controls.Shapes.Ellipse? _customColorDot;
+    private readonly ColorPickerPanel _colorPicker = new();
+    private readonly Flyout _colorFlyout;
+    private string? _colorAtPickerOpen;
+
+    // The layout last applied, so unrelated settings saves (e.g. a new custom colour) don't reset the toolbar.
+    private (EditorToolbarPosition Position, bool Large)? _appliedLayout;
+
+    private static readonly string[] PresetColors = ["#F5A524", "#EF4444", "#4ADE80", "#60A5FA", "#EDE6DA"];
 
     private readonly List<Button> _toolButtons = [];
     private readonly List<Button> _strokeButtons = [];
     private readonly List<Button> _swatchButtons = [];
+    private readonly List<LayoutTransformControl> _toolIcons = [];
     private bool _buttonsCollected;
+
+    private readonly DispatcherTimer _copiedFlashTimer = new() { Interval = TimeSpan.FromMilliseconds(850) };
+    // Bumped by every copy request so a slow encode of an older image never lands on the clipboard last.
+    private int _copyGeneration;
+
+    private const double ToolWidth = 34;
+    private const double ToolSpacing = 5;
 
     public EditorWindow()
     {
@@ -58,15 +88,165 @@ public partial class EditorWindow : Window
         _zoomLabel = this.FindControl<Button>("ZoomLabel");
         _recentStrip = this.FindControl<Border>("RecentStrip");
         _recentItems = this.FindControl<StackPanel>("RecentItems");
+        _toolbar = this.FindControl<Border>("Toolbar");
+        _toolbarScroller = this.FindControl<ScrollViewer>("ToolbarScroller");
+        _toolbarItems = this.FindControl<StackPanel>("ToolbarItems");
+        _toolbarScrollBar = this.FindControl<SlimScrollBar>("ToolbarScrollBar");
+        _newCaptureButton = this.FindControl<Button>("NewCaptureButton");
+        _copiedFlash = this.FindControl<Border>("CopiedFlash");
+        _customColorButton = this.FindControl<Button>("CustomColorButton");
+        _customColorDot = this.FindControl<Avalonia.Controls.Shapes.Ellipse>("CustomColorDot");
+
+        _colorFlyout = new Flyout { Content = _colorPicker, Placement = PlacementMode.BottomEdgeAlignedLeft };
+        _colorFlyout.FlyoutPresenterClasses.Add("picker");
+        _colorFlyout.Opening += (_, _) => OnColorPickerOpening();
+        _colorFlyout.Closed += (_, _) => OnColorPickerClosed();
+        _colorPicker.ColorChanged += ApplyPickedColor;
+        _colorPicker.PaletteColorRemoved += RemoveCustomColor;
+        _colorPicker.Committed += () => _colorFlyout.Hide();
+        if (_customColorButton is not null) _customColorButton.Flyout = _colorFlyout;
 
         if (_surface is not null)
         {
             _surface.ZoomChanged += RefreshZoomLabel;
             _surface.CropChanged += RefreshDimensions;
         }
+
+        if (_toolbarScroller is not null)
+        {
+            if (_toolbarScrollBar is not null) _toolbarScrollBar.Target = _toolbarScroller;
+            // Tunnel so we see the wheel before the ScrollViewer, which would otherwise ignore vertical
+            // notches when only horizontal scrolling is possible.
+            _toolbarScroller.AddHandler(PointerWheelChangedEvent, OnToolbarWheel, RoutingStrategies.Tunnel);
+        }
+
+        _copiedFlashTimer.Tick += (_, _) =>
+        {
+            _copiedFlashTimer.Stop();
+            if (_copiedFlash is not null) _copiedFlash.Opacity = 0;
+        };
+
+        WrapToolIcons();
+        FitToScreen();
+
+        if (SettingsService.Instance is { } settings)
+        {
+            ApplyToolbarLayout(settings.Current);
+            settings.Changed += ApplyToolbarLayout;
+        }
     }
 
     private void InitializeComponent() => AvaloniaXamlLoader.Load(this);
+
+    /// <summary>
+    /// The 1200×680 default is taller than a small screen's work area once scaled (1280×800 at 125% leaves
+    /// ~600 logical px), which would push the output bar off-screen. Shrink to fit instead.
+    /// </summary>
+    private void FitToScreen()
+    {
+        if (Screens.Primary is not { } screen) return;
+        var scale = screen.Scaling > 0 ? screen.Scaling : 1;
+        var maxWidth = Math.Floor(screen.WorkingArea.Width / scale * 0.96);
+        var maxHeight = Math.Floor(screen.WorkingArea.Height / scale * 0.94);
+        if (Width > maxWidth) Width = Math.Max(MinWidth, maxWidth);
+        if (Height > maxHeight) Height = Math.Max(MinHeight, maxHeight);
+    }
+
+    // ---- toolbar layout (Settings → Editor) ----
+
+    /// <summary>
+    /// Wraps each tool button's icon in a scaler, so the accessibility size can grow the drawn icon and
+    /// its shortcut badge together rather than just padding the button out.
+    /// </summary>
+    private void WrapToolIcons()
+    {
+        foreach (var button in this.GetLogicalDescendants().OfType<Button>().Where(b => b.Classes.Contains("tool")).ToList())
+        {
+            if (button.Content is not Control icon) continue;
+            button.Content = null;
+            var scaler = new LayoutTransformControl { Child = icon };
+            button.Content = scaler;
+            _toolIcons.Add(scaler);
+        }
+    }
+
+    private void ApplyToolbarLayout(AppSettings settings)
+    {
+        if (_toolbar is null || _toolbarScroller is null || _toolbarItems is null || _toolbarScrollBar is null)
+            return;
+
+        var position = settings.EditorToolbarPosition;
+        var side = position != EditorToolbarPosition.Top;
+        var large = settings.LargeEditorIcons;
+        if (_appliedLayout == (position, large)) return;
+        _appliedLayout = (position, large);
+
+        _toolbar.Classes.Set("side", side);
+        _toolbar.Classes.Set("large", large);
+        DockPanel.SetDock(_toolbar, position switch
+        {
+            EditorToolbarPosition.Left => Dock.Left,
+            EditorToolbarPosition.Right => Dock.Right,
+            _ => Dock.Top,
+        });
+        (_toolbar.BorderThickness, _toolbar.Padding) = position switch
+        {
+            EditorToolbarPosition.Left => (new Thickness(0, 0, 1, 0), new Thickness(10, 10, 6, 10)),
+            EditorToolbarPosition.Right => (new Thickness(1, 0, 0, 0), new Thickness(6, 10, 10, 10)),
+            _ => (new Thickness(0, 0, 0, 1), new Thickness(10, 8, 10, 4)),
+        };
+
+        _toolbarItems.Orientation = side ? Orientation.Vertical : Orientation.Horizontal;
+        _toolbarScroller.HorizontalScrollBarVisibility = side ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
+        _toolbarScroller.VerticalScrollBarVisibility = side ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Disabled;
+
+        // The scroll strip runs along the edge that faces the canvas.
+        _toolbarScrollBar.Orientation = side ? Orientation.Vertical : Orientation.Horizontal;
+        (var barDock, _toolbarScrollBar.Margin) = position switch
+        {
+            EditorToolbarPosition.Left => (Dock.Right, new Thickness(4, 0, 0, 0)),
+            EditorToolbarPosition.Right => (Dock.Left, new Thickness(0, 0, 4, 0)),
+            _ => (Dock.Bottom, new Thickness(0, 4, 0, 0)),
+        };
+        DockPanel.SetDock(_toolbarScrollBar, barDock);
+
+        // A fixed column width is what makes the groups wrap into a grid when docked to a side: three tool
+        // columns normally, two when the icons are doubled so the strip doesn't eat the canvas.
+        var toolWidth = large ? ToolWidth * 2 : ToolWidth;
+        var columns = large ? 2 : 3;
+        _toolbarItems.Width = side ? columns * toolWidth + (columns - 1) * ToolSpacing : double.NaN;
+
+        if (_newCaptureButton is not null)
+            _newCaptureButton.Content = side ? "＋ New" : "＋ New capture";
+
+        var scale = large ? 2.0 : 1.0;
+        foreach (var icon in _toolIcons)
+            icon.LayoutTransform = new Avalonia.Media.ScaleTransform(scale, scale);
+
+        // Open the picker into the canvas, away from the screen edge the toolbar is on.
+        _colorFlyout.Placement = position switch
+        {
+            EditorToolbarPosition.Left => PlacementMode.RightEdgeAlignedTop,
+            EditorToolbarPosition.Right => PlacementMode.LeftEdgeAlignedTop,
+            _ => PlacementMode.BottomEdgeAlignedLeft,
+        };
+
+        _toolbarScroller.Offset = default;
+    }
+
+    /// <summary>Vertical wheel notches scroll the top toolbar sideways — it can't scroll any other way.</summary>
+    private void OnToolbarWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (_toolbarScroller is null || _toolbarScroller.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled)
+            return;
+        var delta = Math.Abs(e.Delta.X) > Math.Abs(e.Delta.Y) ? e.Delta.X : e.Delta.Y;
+        if (delta == 0) return;
+
+        var max = Math.Max(0, _toolbarScroller.Extent.Width - _toolbarScroller.Viewport.Width);
+        var x = Math.Clamp(_toolbarScroller.Offset.X - delta * 60, 0, max);
+        _toolbarScroller.Offset = _toolbarScroller.Offset.WithX(x);
+        e.Handled = true;
+    }
 
     /// <summary>
     /// Bind the editor's recent filmstrip to the shared ring. Idempotent — the controller calls this on
@@ -93,6 +273,11 @@ public partial class EditorWindow : Window
         _repeatLastCapture = repeatLast;
         _showCaptureMenu = showMenu;
     }
+
+    /// <summary>Wire the bottom-right cog to the app's settings window. Idempotent — set on every capture.</summary>
+    public void ConfigureSettings(Action? openSettings) => _openSettings = openSettings;
+
+    private void OnOpenSettings(object? sender, RoutedEventArgs e) => _openSettings?.Invoke();
 
     /// <summary>Load a new capture into the editor, resetting annotations + per-capture state.</summary>
     public void SetCapture(CapturedImage image)
@@ -182,6 +367,43 @@ public partial class EditorWindow : Window
         }
     }
 
+    // ---- custom colour picker ----
+
+    private void OnColorPickerOpening()
+    {
+        var current = _surface?.StrokeColorHex ?? PresetColors[0];
+        _colorAtPickerOpen = current;
+        _colorPicker.SetColor(current);
+        _colorPicker.SetPalette(CustomColorPalette.Parse(SettingsService.Instance?.Current.CustomColors));
+    }
+
+    private void ApplyPickedColor(string hex)
+    {
+        if (_surface is null) return;
+        _surface.StrokeColorHex = hex;
+        SetStatus($"Colour {hex}");
+        RefreshActiveStates();
+    }
+
+    /// <summary>A colour picked here is remembered once the picker closes, so dragging through the
+    /// spectrum leaves one palette entry rather than dozens.</summary>
+    private void OnColorPickerClosed()
+    {
+        var picked = CustomColorPalette.Normalise(_surface?.StrokeColorHex);
+        if (picked is null || string.Equals(picked, CustomColorPalette.Normalise(_colorAtPickerOpen), StringComparison.OrdinalIgnoreCase))
+            return;
+        if (PresetColors.Contains(picked, StringComparer.OrdinalIgnoreCase)) return;
+        if (SettingsService.Instance is { } settings)
+            settings.Update(settings.Current with { CustomColors = CustomColorPalette.Add(settings.Current.CustomColors, picked) });
+    }
+
+    private void RemoveCustomColor(string hex)
+    {
+        if (SettingsService.Instance is not { } settings) return;
+        settings.Update(settings.Current with { CustomColors = CustomColorPalette.Remove(settings.Current.CustomColors, hex) });
+        _colorPicker.SetPalette(CustomColorPalette.Parse(settings.Current.CustomColors));
+    }
+
     private void OnStrokeClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string width } && _surface is not null
@@ -207,6 +429,15 @@ public partial class EditorWindow : Window
 
         foreach (var b in _swatchButtons)
             b.Classes.Set("active", b.Tag is string hex && string.Equals(hex, _surface.StrokeColorHex, StringComparison.OrdinalIgnoreCase));
+
+        var custom = !PresetColors.Contains(_surface.StrokeColorHex, StringComparer.OrdinalIgnoreCase);
+        _customColorButton?.Classes.Set("active", custom);
+        if (_customColorDot is not null)
+        {
+            _customColorDot.IsVisible = custom;
+            if (custom && Avalonia.Media.Color.TryParse(_surface.StrokeColorHex, out var colour))
+                _customColorDot.Fill = new Avalonia.Media.SolidColorBrush(colour);
+        }
     }
 
     private void EnsureButtonsCollected()
@@ -341,20 +572,55 @@ public partial class EditorWindow : Window
         return button;
     }
 
-    private void CopyImage(CapturedImage image)
+    private void CopyImage(CapturedImage image, string copiedStatus = "Copied to clipboard — PNG + bitmap.")
+        => _ = CopyImageAsync(image, copiedStatus);
+
+    private async Task CopyImageAsync(CapturedImage image, string copiedStatus)
     {
         if (!OperatingSystem.IsWindows())
             return;
+        var generation = ++_copyGeneration;
+        var data = await CaptureClipboard.EncodeAsync(image);
+        if (generation != _copyGeneration) return;
+
         var hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-        SetStatus(CaptureClipboard.Copy(hwnd, image)
-            ? "Copied to clipboard — PNG + bitmap."
-            : "Couldn't reach the clipboard — try again.");
+        if (CaptureClipboard.Set(hwnd, data))
+        {
+            SetStatus(copiedStatus);
+            ShowCopiedFlash();
+        }
+        else
+        {
+            SetStatus("Couldn't reach the clipboard — try again.");
+        }
+    }
+
+    /// <summary>
+    /// Put a fresh capture on the clipboard as it opens (Settings → "Copy screenshots automatically"), so
+    /// a shot that needs no markup can be pasted without touching the editor.
+    /// </summary>
+    public void CopyCaptureOnOpen()
+    {
+        // Nothing is drawn yet, so the raw capture is the export; skips the UI-thread flatten.
+        if (_capture is { } image)
+            CopyImage(image, "Copied to clipboard · annotate, then Copy (Ctrl+C) to include your marks");
+    }
+
+    private void ShowCopiedFlash()
+    {
+        if (_copiedFlash is null) return;
+        _copiedFlash.Opacity = 1;
+        _copiedFlashTimer.Stop();
+        _copiedFlashTimer.Start();
     }
 
     protected override void OnClosed(EventArgs e)
     {
         if (_ring is not null)
             _ring.Changed -= RebuildRecentStrip;
+        if (SettingsService.Instance is { } settings)
+            settings.Changed -= ApplyToolbarLayout;
+        _copiedFlashTimer.Stop();
         base.OnClosed(e);
     }
 
@@ -362,8 +628,15 @@ public partial class EditorWindow : Window
     {
         base.OnKeyDown(e);
         // Let the in-place text editor own the keyboard while a label is being typed.
-        if (_surface?.IsEditingText == true) return;
-        if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        if (_surface?.IsEditingText == true || e.Handled) return;
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+        {
+            // Two-step, like most editors: the first Esc lets go of a selected graphic, the next closes.
+            if (_surface?.HasSelection == true) _surface.ClearSelection();
+            else Close();
+            e.Handled = true;
+        }
+        else if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
             if (e.Key == Key.Z && e.KeyModifiers.HasFlag(KeyModifiers.Shift)) Redo();
             else if (e.Key == Key.Z) Undo();

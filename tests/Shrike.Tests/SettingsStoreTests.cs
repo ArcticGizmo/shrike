@@ -33,6 +33,10 @@ public class SettingsStoreTests
                 DefaultImageFormat = ImageFormatKind.Jpeg,
                 CursorInRecording = false,
                 Autostart = true,
+                CopyOnCapture = false,
+                EditorToolbarPosition = EditorToolbarPosition.Right,
+                LargeEditorIcons = true,
+                CustomColors = "#123456,#ABCDEF",
             };
 
             Assert.True(store.Save(settings));
@@ -93,6 +97,19 @@ public class SettingsStoreTests
         {
             if (File.Exists(path)) File.Delete(path);
         }
+    }
+
+    [Fact]
+    public void Unknown_toolbar_position_falls_back_to_top()
+    {
+        var wild = new AppSettings { EditorToolbarPosition = (EditorToolbarPosition)42 };
+        Assert.Equal(EditorToolbarPosition.Top, wild.Sanitised().EditorToolbarPosition);
+    }
+
+    [Fact]
+    public void Copy_on_capture_defaults_on()
+    {
+        Assert.True(AppSettings.Default.CopyOnCapture);
     }
 
     [Fact]

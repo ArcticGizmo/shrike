@@ -11,6 +11,15 @@ public enum DesktopBehaviour
     NewWindowHere,
 }
 
+/// <summary>Which edge of the screenshot editor the annotation toolbar sits on.</summary>
+public enum EditorToolbarPosition
+{
+    Top,
+    /// <summary>Side placements trade width for height, which matters on short (e.g. 16:10 handheld) screens.</summary>
+    Left,
+    Right,
+}
+
 /// <summary>
 /// Everything the user can configure, in one serialisable bag. It's a plain record with default values on
 /// every member, so a settings file that predates a new field — or is missing one — still loads with a
@@ -35,6 +44,18 @@ public sealed record AppSettings
     public string? DefaultSaveDirectory { get; init; }
 
     public ImageFormatKind DefaultImageFormat { get; init; } = ImageFormatKind.Png;
+
+    /// <summary>Put every new screenshot on the clipboard as soon as the editor opens, so a capture that
+    /// needs no annotation is ready to paste straight away.</summary>
+    public bool CopyOnCapture { get; init; } = true;
+
+    public EditorToolbarPosition EditorToolbarPosition { get; init; } = EditorToolbarPosition.Top;
+
+    /// <summary>Accessibility: draw the editor's tool icons and colour swatches at twice their normal size.</summary>
+    public bool LargeEditorIcons { get; init; } = false;
+
+    /// <summary>Colours picked in the editor's custom-colour picker, newest first — see <see cref="CustomColorPalette"/>.</summary>
+    public string CustomColors { get; init; } = "";
 
     /// <summary>Self-timer delay (seconds) before a screenshot fires — a "capture in N" so you can arrange
     /// transient UI first. 0 = off; only 3/5/10 are offered. Remembered across captures and sessions.
@@ -108,5 +129,7 @@ public sealed record AppSettings
         CursorSize = Math.Clamp(CursorSize, 0.5, 2.0),
         // Only the offered delays are valid; anything else (hand-edited, or a future value) falls back to off.
         CaptureDelaySeconds = CaptureDelaySeconds is 3 or 5 or 10 ? CaptureDelaySeconds : 0,
+        EditorToolbarPosition = Enum.IsDefined(EditorToolbarPosition) ? EditorToolbarPosition : EditorToolbarPosition.Top,
+        CustomColors = string.Join(",", CustomColorPalette.Parse(CustomColors)),
     };
 }

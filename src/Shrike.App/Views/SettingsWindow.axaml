@@ -39,8 +39,10 @@
         </Style>
     </Window.Styles>
 
+    <!-- Scrolls when the window is clamped to a short screen (SizeToContent stops at the work area). -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="20" Spacing="14">
-        <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12">
+        <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12">
 
             <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Capture hotkey" />
             <TextBox   Grid.Row="0" Grid.Column="1" Name="CaptureHotkeyBox" PlaceholderText="e.g. Alt+Shift+Q" />
@@ -64,12 +66,19 @@
             </Grid>
 
             <StackPanel Grid.Row="5" Grid.Column="1" Spacing="8">
+                <CheckBox Name="CopyOnCaptureBox" Content="Copy screenshots to the clipboard automatically" />
                 <CheckBox Name="AutostartBox" Content="Launch Shrike at login" />
                 <CheckBox Name="ChangelogBox" Content="Show what's new after updates" />
             </StackPanel>
 
-            <TextBlock Grid.Row="6" Grid.Column="0" Classes="label" Text="Captions" />
-            <StackPanel Grid.Row="6" Grid.Column="1" Spacing="4">
+            <TextBlock Grid.Row="6" Grid.Column="0" Classes="label" Text="Editor toolbar" VerticalAlignment="Top" Margin="0,6,0,0" />
+            <StackPanel Grid.Row="6" Grid.Column="1" Spacing="8">
+                <ComboBox Name="ToolbarPositionBox" HorizontalAlignment="Stretch" />
+                <CheckBox Name="LargeIconsBox" Content="Large icons (2×) — easier to see and tap" />
+            </StackPanel>
+
+            <TextBlock Grid.Row="7" Grid.Column="0" Classes="label" Text="Captions" />
+            <StackPanel Grid.Row="7" Grid.Column="1" Spacing="4">
                 <Button Classes="tool" Content="Manage transcription models…" Click="OnManageModels" HorizontalAlignment="Left" />
                 <TextBlock Classes="hint" Text="Download a local model for auto-captions (nothing is uploaded)." />
             </StackPanel>
@@ -105,4 +114,5 @@
             <Button Grid.Column="2" Classes="tool accent" Content="Save" Click="OnSave" />
         </Grid>
     </StackPanel>
+    </ScrollViewer>
 </Window>

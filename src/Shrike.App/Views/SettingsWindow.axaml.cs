@@ -26,9 +26,9 @@ public partial class SettingsWindow : Window
     private readonly SettingsService _settings;
 
     private TextBox _captureBox = null!, _saveDirBox = null!;
-    private ComboBox _desktopBox = null!, _formatBox = null!;
+    private ComboBox _desktopBox = null!, _formatBox = null!, _toolbarPositionBox = null!;
     private NumericUpDown _ringSizeBox = null!;
-    private CheckBox _autostartBox = null!, _changelogBox = null!;
+    private CheckBox _autostartBox = null!, _changelogBox = null!, _copyOnCaptureBox = null!, _largeIconsBox = null!;
     private TextBlock _errorText = null!;
 
     // About + updates (merged in from the old About window).
@@ -51,6 +51,9 @@ public partial class SettingsWindow : Window
         _ringSizeBox = this.FindControl<NumericUpDown>("RingSizeBox")!;
         _autostartBox = this.FindControl<CheckBox>("AutostartBox")!;
         _changelogBox = this.FindControl<CheckBox>("ChangelogBox")!;
+        _copyOnCaptureBox = this.FindControl<CheckBox>("CopyOnCaptureBox")!;
+        _largeIconsBox = this.FindControl<CheckBox>("LargeIconsBox")!;
+        _toolbarPositionBox = this.FindControl<ComboBox>("ToolbarPositionBox")!;
         _errorText = this.FindControl<TextBlock>("ErrorText")!;
 
         _versionText = this.FindControl<TextBlock>("VersionText")!;
@@ -62,6 +65,8 @@ public partial class SettingsWindow : Window
 
         _desktopBox.ItemsSource = new[] { "Bring the window to me", "Open a new window here" };
         _formatBox.ItemsSource = new[] { "PNG", "JPEG", "WebP" };
+        // Order matches EditorToolbarPosition (Top=0, Left=1, Right=2).
+        _toolbarPositionBox.ItemsSource = new[] { "Top", "Left side", "Right side" };
 
         if (settings is not null) LoadFrom(settings.Current);
     }
@@ -77,6 +82,9 @@ public partial class SettingsWindow : Window
         _saveDirBox.Text = s.DefaultSaveDirectory ?? "";
         _autostartBox.IsChecked = s.Autostart;
         _changelogBox.IsChecked = s.ShowChangelogOnUpdate;
+        _copyOnCaptureBox.IsChecked = s.CopyOnCapture;
+        _toolbarPositionBox.SelectedIndex = (int)s.EditorToolbarPosition;
+        _largeIconsBox.IsChecked = s.LargeEditorIcons;
     }
 
     private async void OnBrowse(object? sender, RoutedEventArgs e)
@@ -107,6 +115,9 @@ public partial class SettingsWindow : Window
             DefaultSaveDirectory = dir,
             Autostart = _autostartBox.IsChecked == true,
             ShowChangelogOnUpdate = _changelogBox.IsChecked == true,
+            CopyOnCapture = _copyOnCaptureBox.IsChecked == true,
+            EditorToolbarPosition = (EditorToolbarPosition)Math.Max(0, _toolbarPositionBox.SelectedIndex),
+            LargeEditorIcons = _largeIconsBox.IsChecked == true,
         };
 
         _settings.Update(updated);

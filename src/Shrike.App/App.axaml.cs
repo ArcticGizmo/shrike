@@ -62,7 +62,10 @@ public partial class App : Application
                     _settings.Update(s with { LastSeenVersion = AppVersion.Current });
             }
 
-            _capture = new CaptureController(_desktops, _recentRing, _settings, MarkOverlayShownOnce);
+            _capture = new CaptureController(_desktops, _recentRing, _settings, MarkOverlayShownOnce)
+            {
+                OpenSettings = () => OpenSettings(),
+            };
 
             SetupTray(desktop);
 
