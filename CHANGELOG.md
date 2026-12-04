@@ -8,6 +8,15 @@ All notable changes to Shrike are recorded here, newest first. Dates are ISO-860
 
 ---
 
+## [v0.3.13] - 2026-12-04
+
+- Settings split into pages with a side menu
+- Settings fits short screens and scrolls
+- Download progress bar while installing an update
+- Save and Install buttons back in Shrike amber
+
+---
+
 ## [v0.3.12] - 2026-12-04
 
 - Extract text from screenshots in the editor (whole image or an area)

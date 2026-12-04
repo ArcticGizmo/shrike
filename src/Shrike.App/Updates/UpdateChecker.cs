@@ -29,7 +29,7 @@ public sealed class UpdateCheckResult
 }
 
 /// <summary>
-/// Checks a release feed for a newer version and (from the About window) applies it. Mirrors sprig: the
+/// Checks a release feed for a newer version and (from Settings → About &amp; updates) applies it. Mirrors sprig: the
 /// feed defaults to the project's GitHub Releases (<see cref="DefaultFeedUrl"/>); <c>SHRIKE_UPDATE_FEED</c>
 /// (a folder path or URL) overrides it for testing against a local release folder. When the app wasn't
 /// installed via Velopack (e.g. a dev build), the check is a harmless no-op. Every failure is swallowed —
@@ -75,13 +75,27 @@ public static class UpdateChecker
         }
     }
 
-    /// <summary>Download + install the update and restart. Does not return on success.</summary>
-    public static async Task ApplyAsync(UpdateCheckResult result)
+    /// <summary>True when <paramref name="result"/> carries a real update that can be downloaded and applied
+    /// (a dev build's stand-in result does not).</summary>
+    public static bool CanApply(UpdateCheckResult result) =>
+        result is { Availability: UpdateAvailability.Available, Manager: not null, Info: not null };
+
+    /// <summary>Downloads the update without touching the running app, so a failed download leaves everything
+    /// as it was. <paramref name="progress"/> gets 0–100 from a worker thread, often repeating a value.</summary>
+    public static async Task DownloadAsync(UpdateCheckResult result, Action<int>? progress)
     {
         if (result is not { Availability: UpdateAvailability.Available, Manager: { } manager, Info: { } info })
-            return;
+            throw new InvalidOperationException("There's no update to download.");
 
-        await manager.DownloadUpdatesAsync(info).ConfigureAwait(false);
+        await manager.DownloadUpdatesAsync(info, progress);
+    }
+
+    /// <summary>Installs a downloaded update and restarts. Does not return on success.</summary>
+    public static void ApplyAndRestart(UpdateCheckResult result)
+    {
+        if (result is not { Availability: UpdateAvailability.Available, Manager: { } manager, Info: { } info })
+            throw new InvalidOperationException("There's no update to install.");
+
         manager.ApplyUpdatesAndRestart(info.TargetFullRelease);
     }
 }

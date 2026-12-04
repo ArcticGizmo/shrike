@@ -3,8 +3,8 @@
         xmlns:controls="clr-namespace:Shrike.App.Controls"
         x:Class="Shrike.App.Views.SettingsWindow"
         Title="Shrike — Settings"
-        Width="520" SizeToContent="Height"
-        CanResize="False"
+        Width="720" Height="560"
+        MinWidth="600" MinHeight="340"
         Background="#140F0A"
         WindowStartupLocation="CenterScreen">
 
@@ -19,6 +19,19 @@
             <Setter Property="FontSize" Value="11" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
+        <Style Selector="TextBlock.pageTitle">
+            <Setter Property="Foreground" Value="#EDE6DA" />
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.section">
+            <Setter Property="Foreground" Value="#F5A524" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="LetterSpacing" Value="0.6" />
+            <Setter Property="Margin" Value="0,10,0,0" />
+        </Style>
+
         <Style Selector="Button.tool">
             <Setter Property="Padding" Value="11,7" />
             <Setter Property="Background" Value="#2A2318" />
@@ -30,97 +43,233 @@
             <Setter Property="Background" Value="#3A2F1E" />
             <Setter Property="BorderBrush" Value="#F5A524" />
         </Style>
-        <Style Selector="Button.accent">
+        <!-- Fluent styles its own "accent" class on the template, so the brand colour has to go there too. -->
+        <Style Selector="Button.accent /template/ ContentPresenter">
             <Setter Property="Background" Value="#F5A524" />
             <Setter Property="Foreground" Value="#140F0A" />
+        </Style>
+        <Style Selector="Button.accent">
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="Button.accent:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="#FFB840" />
+            <Setter Property="Foreground" Value="#140F0A" />
+        </Style>
+        <Style Selector="Button.accent:disabled /template/ ContentPresenter">
+            <Setter Property="Background" Value="#5C4A2A" />
+            <Setter Property="Foreground" Value="#9A8F7D" />
+        </Style>
+
+        <!-- Left navigation rail. -->
+        <Style Selector="Button.nav">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#A89A85" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Padding" Value="15,0,10,0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="Button.nav:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#1E1913" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Foreground" Value="#EDE6DA" />
+        </Style>
+        <Style Selector="Button.nav:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#241E16" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Foreground" Value="#EDE6DA" />
+        </Style>
+        <Style Selector="Button.nav.selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="#2A2318" />
+            <Setter Property="BorderBrush" Value="#F5A524" />
+            <Setter Property="Foreground" Value="#EDE6DA" />
+        </Style>
+
+        <Style Selector="ProgressBar.update">
+            <Setter Property="Foreground" Value="#F5A524" />
+            <Setter Property="Background" Value="#2A2318" />
+            <Setter Property="MinHeight" Value="6" />
+            <!-- Fluent's 200px default is wider than the nav rail. -->
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="CornerRadius" Value="3" />
         </Style>
     </Window.Styles>
 
-    <!-- Scrolls when the window is clamped to a short screen (SizeToContent stops at the work area). -->
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="20" Spacing="14">
-        <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12">
+    <Grid ColumnDefinitions="176,*">
 
-            <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Capture hotkey" />
-            <controls:HotkeyPicker Grid.Row="0" Grid.Column="1" Name="CaptureHotkeyPicker" />
+        <!-- Navigation rail -->
+        <Border Grid.Column="0" Background="#0F0B07" BorderBrush="#2A2318" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <!-- Version, plus a compact update progress so a running update stays visible from any page. -->
+                <StackPanel DockPanel.Dock="Bottom" Margin="16,12,16,14" Spacing="6">
+                    <StackPanel Name="NavUpdatePanel" Spacing="4" IsVisible="False">
+                        <TextBlock Name="NavUpdateText" Classes="hint" />
+                        <ProgressBar Name="NavUpdateBar" Classes="update" Minimum="0" Maximum="100" />
+                    </StackPanel>
+                    <TextBlock Name="NavVersionText" Classes="hint" />
+                </StackPanel>
 
-            <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="Copy text hotkey" VerticalAlignment="Top" Margin="0,6,0,0" />
-            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
-                <controls:HotkeyPicker Name="TextCaptureHotkeyPicker" />
-                <TextBlock Classes="hint" TextWrapping="Wrap"
-                           Text="Skips the menu: drag over some text and it's copied to the clipboard." />
-            </StackPanel>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,12,0,0">
+                        <Button Name="NavGeneral" Classes="nav" Content="General" Click="OnNav" Tag="general" />
+                        <Button Name="NavCapture" Classes="nav" Content="Capture" Click="OnNav" Tag="capture" />
+                        <Button Name="NavEditor" Classes="nav" Content="Editor" Click="OnNav" Tag="editor" />
+                        <Button Name="NavAbout" Classes="nav" Click="OnNav" Tag="about">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="About &amp; updates" VerticalAlignment="Center" />
+                                <!-- Lit while an update is waiting to be installed. -->
+                                <Ellipse Name="NavUpdateDot" Width="7" Height="7" Fill="#F5A524"
+                                         VerticalAlignment="Center" IsVisible="False" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
 
-            <TextBlock Grid.Row="2" Grid.Column="0" Classes="label" Text="When re-opening" />
-            <ComboBox  Grid.Row="2" Grid.Column="1" Name="DesktopBox" HorizontalAlignment="Stretch" />
+        <!-- Page content + a footer that stays put while the page scrolls -->
+        <Grid Grid.Column="1" RowDefinitions="*,Auto">
 
-            <TextBlock Grid.Row="3" Grid.Column="0" Classes="label" Text="Recent captures" />
-            <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <NumericUpDown Name="RingSizeBox" Minimum="1" Maximum="100" Increment="1" Width="120" FormatString="0" />
-                <TextBlock Classes="hint" VerticalAlignment="Center" Text="kept in memory (applies on restart)" />
-            </StackPanel>
+            <ScrollViewer Grid.Row="0" Name="PageScroller"
+                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <Panel Margin="24,20,24,20">
 
-            <TextBlock Grid.Row="4" Grid.Column="0" Classes="label" Text="Default format" />
-            <ComboBox  Grid.Row="4" Grid.Column="1" Name="FormatBox" HorizontalAlignment="Stretch" />
+                    <!-- General -->
+                    <StackPanel Name="PageGeneral" Spacing="14">
+                        <TextBlock Classes="pageTitle" Text="General" />
 
-            <TextBlock Grid.Row="5" Grid.Column="0" Classes="label" Text="Save folder" />
-            <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*,Auto">
-                <TextBox Grid.Column="0" Name="SaveDirBox" PlaceholderText="Ask each time" />
-                <Button  Grid.Column="1" Classes="tool" Content="Browse…" Click="OnBrowse" Margin="8,0,0,0" />
-            </Grid>
+                        <TextBlock Classes="section" Text="HOTKEYS" />
+                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" RowSpacing="12">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Capture" />
+                            <controls:HotkeyPicker Grid.Row="0" Grid.Column="1" Name="CaptureHotkeyPicker" />
 
-            <StackPanel Grid.Row="6" Grid.Column="1" Spacing="8">
-                <CheckBox Name="CopyOnCaptureBox" Content="Copy screenshots to the clipboard automatically" />
-                <CheckBox Name="AutostartBox" Content="Launch Shrike at login" />
-                <CheckBox Name="ChangelogBox" Content="Show what's new after updates" />
-            </StackPanel>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="Copy text"
+                                       VerticalAlignment="Top" Margin="0,8,0,0" />
+                            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+                                <controls:HotkeyPicker Name="TextCaptureHotkeyPicker" />
+                                <TextBlock Classes="hint"
+                                           Text="Skips the menu: drag over some text and it's copied to the clipboard." />
+                            </StackPanel>
+                        </Grid>
 
-            <TextBlock Grid.Row="7" Grid.Column="0" Classes="label" Text="Editor toolbar" VerticalAlignment="Top" Margin="0,6,0,0" />
-            <StackPanel Grid.Row="7" Grid.Column="1" Spacing="8">
-                <ComboBox Name="ToolbarPositionBox" HorizontalAlignment="Stretch" />
-                <CheckBox Name="LargeIconsBox" Content="Large icons (2×) — easier to see and tap" />
-            </StackPanel>
+                        <TextBlock Classes="section" Text="BEHAVIOUR" />
+                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" RowSpacing="12">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="When re-opening" />
+                            <ComboBox  Grid.Row="0" Grid.Column="1" Name="DesktopBox" HorizontalAlignment="Stretch" />
 
-            <TextBlock Grid.Row="8" Grid.Column="0" Classes="label" Text="Captions" />
-            <StackPanel Grid.Row="8" Grid.Column="1" Spacing="4">
-                <Button Classes="tool" Content="Manage transcription models…" Click="OnManageModels" HorizontalAlignment="Left" />
-                <TextBlock Classes="hint" Text="Download a local model for auto-captions (nothing is uploaded)." />
-            </StackPanel>
+                            <CheckBox Grid.Row="1" Grid.Column="1" Name="AutostartBox" Content="Launch Shrike at login" />
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- Capture -->
+                    <StackPanel Name="PageCapture" Spacing="14" IsVisible="False">
+                        <TextBlock Classes="pageTitle" Text="Capture" />
+
+                        <TextBlock Classes="section" Text="SAVING" />
+                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Default format" />
+                            <ComboBox  Grid.Row="0" Grid.Column="1" Name="FormatBox" HorizontalAlignment="Stretch" />
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="Save folder" />
+                            <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto">
+                                <TextBox Grid.Column="0" Name="SaveDirBox" PlaceholderText="Ask each time" />
+                                <Button  Grid.Column="1" Classes="tool" Content="Browse…" Click="OnBrowse" Margin="8,0,0,0" />
+                            </Grid>
+
+                            <CheckBox Grid.Row="2" Grid.Column="1" Name="CopyOnCaptureBox"
+                                      Content="Copy screenshots to the clipboard automatically" />
+                        </Grid>
+
+                        <TextBlock Classes="section" Text="HISTORY" />
+                        <Grid ColumnDefinitions="140,*" RowSpacing="12">
+                            <TextBlock Grid.Column="0" Classes="label" Text="Recent captures" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                <NumericUpDown Name="RingSizeBox" Minimum="1" Maximum="100" Increment="1" Width="120" FormatString="0" />
+                                <TextBlock Classes="hint" VerticalAlignment="Center" Text="kept in memory (applies on restart)" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- Editor -->
+                    <StackPanel Name="PageEditor" Spacing="14" IsVisible="False">
+                        <TextBlock Classes="pageTitle" Text="Editor" />
+
+                        <TextBlock Classes="section" Text="TOOLBAR" />
+                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" RowSpacing="12">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Position" />
+                            <ComboBox  Grid.Row="0" Grid.Column="1" Name="ToolbarPositionBox" HorizontalAlignment="Stretch" />
+
+                            <CheckBox Grid.Row="1" Grid.Column="1" Name="LargeIconsBox"
+                                      Content="Large icons (2×) — easier to see and tap" />
+                        </Grid>
+
+                        <TextBlock Classes="section" Text="CAPTIONS" />
+                        <Grid ColumnDefinitions="140,*">
+                            <TextBlock Grid.Column="0" Classes="label" Text="Transcription" VerticalAlignment="Top" Margin="0,8,0,0" />
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <Button Classes="tool" Content="Manage transcription models…" Click="OnManageModels"
+                                        HorizontalAlignment="Left" />
+                                <TextBlock Classes="hint" Text="Download a local model for auto-captions (nothing is uploaded)." />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- About & updates -->
+                    <StackPanel Name="PageAbout" Spacing="14" IsVisible="False">
+                        <StackPanel Spacing="4">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="Shrike" Foreground="#F5A524" FontSize="22" FontWeight="SemiBold"
+                                           VerticalAlignment="Bottom" />
+                                <TextBlock Name="VersionText" Foreground="#9A8F7D" FontSize="12"
+                                           VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                            </StackPanel>
+                            <TextBlock Classes="hint" Text="A snappy, tray-resident capture studio for Windows." />
+                        </StackPanel>
+
+                        <TextBlock Classes="section" Text="UPDATES" />
+                        <Border Background="#1E1913" CornerRadius="8" Padding="14">
+                            <StackPanel Spacing="10">
+                                <TextBlock Name="UpdateStatus" Foreground="#EDE6DA" FontSize="12" TextWrapping="Wrap"
+                                           Text="Check whether a newer Shrike is available." />
+                                <StackPanel Name="UpdateProgressPanel" Spacing="4" IsVisible="False">
+                                    <ProgressBar Name="UpdateBar" Classes="update" Minimum="0" Maximum="100" MinHeight="8" />
+                                    <TextBlock Name="UpdateDetail" Classes="hint" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Name="CheckButton" Classes="tool" Content="Check for updates"
+                                            Click="OnCheckUpdates" />
+                                    <Button Name="ApplyButton" Classes="tool accent" Content="Install &amp; restart"
+                                            Click="OnApply" IsVisible="False" />
+                                    <Button Name="SimulateButton" Classes="tool" Content="Simulate an update"
+                                            Click="OnSimulateUpdate" IsVisible="False"
+                                            ToolTip.Tip="Dev only: plays a fake download through the progress bar. Nothing is downloaded or restarted." />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Classes="section" Text="WHAT'S NEW" />
+                        <StackPanel Spacing="10">
+                            <Button Classes="tool" Content="View the changelog…" Click="OnViewChangelog"
+                                    HorizontalAlignment="Left" />
+                            <CheckBox Name="ChangelogBox" Content="Show what's new after updates" />
+                        </StackPanel>
+                    </StackPanel>
+                </Panel>
+            </ScrollViewer>
+
+            <Border Grid.Row="1" BorderBrush="#2A2318" BorderThickness="0,1,0,0" Padding="24,12">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                    <TextBlock Grid.Column="0" Name="ErrorText" Foreground="#EF4444" FontSize="12" IsVisible="False"
+                               TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <Button Grid.Column="1" Classes="tool" Content="Cancel" Click="OnCancel" Margin="0,0,8,0" />
+                    <Button Grid.Column="2" Classes="tool accent" Content="Save" Click="OnSave" />
+                </Grid>
+            </Border>
         </Grid>
-
-        <TextBlock Name="ErrorText" Foreground="#EF4444" FontSize="12" IsVisible="False" TextWrapping="Wrap" />
-
-        <Border Height="1" Background="#2A2318" />
-
-        <!-- About + updates (merged in from the old About window). -->
-        <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-                <TextBlock Grid.Column="0" Text="Shrike" Foreground="#F5A524" FontSize="18"
-                           FontWeight="SemiBold" VerticalAlignment="Bottom" />
-                <TextBlock Grid.Column="1" Name="VersionText" Foreground="#9A8F7D" FontSize="12"
-                           VerticalAlignment="Bottom" Margin="8,0,0,2" />
-                <Button Grid.Column="3" Classes="tool" Content="What's new…" Click="OnViewChangelog" />
-            </Grid>
-            <TextBlock Classes="hint" Text="A snappy, tray-resident capture studio for Windows." />
-
-            <Grid ColumnDefinitions="Auto,*,Auto">
-                <Button Grid.Column="0" Name="CheckButton" Classes="tool" Content="Check for updates"
-                        Click="OnCheckUpdates" />
-                <TextBlock Grid.Column="1" Name="UpdateStatus" Classes="hint" VerticalAlignment="Center"
-                           Margin="12,0" />
-                <Button Grid.Column="2" Name="ApplyButton" Classes="tool accent" Content="Install &amp; restart"
-                        Click="OnApply" IsVisible="False" />
-            </Grid>
-        </StackPanel>
-
-        <Grid ColumnDefinitions="*,Auto,Auto">
-            <Button Grid.Column="1" Classes="tool" Content="Cancel" Click="OnCancel" Margin="0,0,8,0" />
-            <Button Grid.Column="2" Classes="tool accent" Content="Save" Click="OnSave" />
-        </Grid>
-    </StackPanel>
-    </ScrollViewer>
+    </Grid>
 </Window>
