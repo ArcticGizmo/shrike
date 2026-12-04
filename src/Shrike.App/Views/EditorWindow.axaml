@@ -310,7 +310,7 @@
                 <WrapPanel Classes="group">
                 <Button Classes="action" Content="−" Click="OnZoomOut" ToolTip.Tip="Zoom out (Ctrl+-)" />
                 <Button Name="ZoomLabel" Classes="action" Content="Fit" Click="OnZoomFit"
-                        MinWidth="48" ToolTip.Tip="Fit to window (Ctrl+0)" />
+                        MinWidth="48" HorizontalContentAlignment="Center" ToolTip.Tip="Fit to window (Ctrl+0)" />
                 <Button Classes="action" Content="+" Click="OnZoomIn" ToolTip.Tip="Zoom in (Ctrl++)" />
                 <Button Classes="action" Content="100%" Click="OnZoomActual" ToolTip.Tip="Actual size (Ctrl+1)" />
                 </WrapPanel>

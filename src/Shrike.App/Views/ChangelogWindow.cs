@@ -97,6 +97,8 @@ public sealed class ChangelogWindow : Window
         Padding = new Thickness(11, 7),
         CornerRadius = new CornerRadius(7),
         FontSize = 12,
+        // The theme left-aligns button content, which shows as soon as a MinWidth makes a button wider than its label.
+        HorizontalContentAlignment = HorizontalAlignment.Center,
     };
 
     protected override void OnKeyDown(KeyEventArgs e)
