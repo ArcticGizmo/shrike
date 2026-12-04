@@ -81,10 +81,11 @@ public partial class App : Application
             {
                 _hotkeys = new HotkeyService();
                 _hotkeys.CaptureRequested += () => _capture?.ShowCaptureMenu();
+                _hotkeys.TextCaptureRequested += () => _capture?.BeginTextCapture();
                 _hotkeys.Start();
-                _hotkeys.Apply(_settings!.Current.CaptureHotkey);
+                _hotkeys.Apply(_settings!.Current.CaptureHotkey, _settings.Current.TextCaptureHotkey);
                 // Re-register whenever the user rebinds in the settings window.
-                _settings.Changed += ns => _hotkeys?.Apply(ns.CaptureHotkey);
+                _settings.Changed += ns => _hotkeys?.Apply(ns.CaptureHotkey, ns.TextCaptureHotkey);
             }
 
             // Forwarded actions from a second launch arrive on a pool thread — marshal to the UI thread.
@@ -199,7 +200,7 @@ public partial class App : Application
         if (!OperatingSystem.IsWindows() || _settings is null) return null;
         if (_settingsWindow is not null) { _settingsWindow.Activate(); return _settingsWindow; }
 
-        var win = new SettingsWindow(_settings);
+        var win = new SettingsWindow(_settings, _hotkeys);
         win.Closed += (_, _) => { if (ReferenceEquals(_settingsWindow, win)) _settingsWindow = null; };
         _settingsWindow = win;
         win.Show();

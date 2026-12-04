@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
+using Shrike.App.Controls;
 using Shrike.App.Services;
 using Shrike.App.Updates;
 using Shrike.Core.Changelog;
@@ -25,7 +26,8 @@ public partial class SettingsWindow : Window
 {
     private readonly SettingsService _settings;
 
-    private TextBox _captureBox = null!, _saveDirBox = null!;
+    private TextBox _saveDirBox = null!;
+    private HotkeyPicker _capturePicker = null!, _textCapturePicker = null!;
     private ComboBox _desktopBox = null!, _formatBox = null!, _toolbarPositionBox = null!;
     private NumericUpDown _ringSizeBox = null!;
     private CheckBox _autostartBox = null!, _changelogBox = null!, _copyOnCaptureBox = null!, _largeIconsBox = null!;
@@ -39,12 +41,18 @@ public partial class SettingsWindow : Window
     // Parameterless ctor for the XAML designer only.
     public SettingsWindow() : this(null!) { }
 
-    internal SettingsWindow(SettingsService settings)
+    internal SettingsWindow(SettingsService settings, HotkeyService? hotkeys = null)
     {
         _settings = settings;
         InitializeComponent();
 
-        _captureBox = this.FindControl<TextBox>("CaptureHotkeyBox")!;
+        _capturePicker = this.FindControl<HotkeyPicker>("CaptureHotkeyPicker")!;
+        _textCapturePicker = this.FindControl<HotkeyPicker>("TextCaptureHotkeyPicker")!;
+        foreach (var picker in new[] { _capturePicker, _textCapturePicker })
+        {
+            picker.RecordingStarted += () => hotkeys?.Suspend();
+            picker.RecordingEnded += () => hotkeys?.Resume();
+        }
         _saveDirBox = this.FindControl<TextBox>("SaveDirBox")!;
         _desktopBox = this.FindControl<ComboBox>("DesktopBox")!;
         _formatBox = this.FindControl<ComboBox>("FormatBox")!;
@@ -75,7 +83,8 @@ public partial class SettingsWindow : Window
 
     private void LoadFrom(AppSettings s)
     {
-        _captureBox.Text = s.CaptureHotkey;
+        _capturePicker.Hotkey = s.CaptureHotkey;
+        _textCapturePicker.Hotkey = s.TextCaptureHotkey;
         _desktopBox.SelectedIndex = s.DesktopBehaviour == DesktopBehaviour.NewWindowHere ? 1 : 0;
         _ringSizeBox.Value = s.RingSize;
         _formatBox.SelectedIndex = (int)s.DefaultImageFormat;   // Png=0, Jpeg=1, WebP=2
@@ -101,14 +110,21 @@ public partial class SettingsWindow : Window
     private void OnSave(object? sender, RoutedEventArgs e)
     {
         // The hotkey must parse (empty = unbound). Show the problem rather than silently dropping it.
-        if (!ValidateHotkey(_captureBox.Text, "Capture"))
+        if (!ValidateHotkey(_capturePicker.Hotkey, "Capture") || !ValidateHotkey(_textCapturePicker.Hotkey, "Copy text"))
             return;
+        // Windows gives a combo to one registration only, so a shared combo would leave one of them dead.
+        if (TryParseHotkey(_capturePicker.Hotkey) is { } capture && capture == TryParseHotkey(_textCapturePicker.Hotkey))
+        {
+            ShowError("The capture and copy-text hotkeys can't be the same.");
+            return;
+        }
 
         var dir = string.IsNullOrWhiteSpace(_saveDirBox.Text) ? null : _saveDirBox.Text!.Trim();
 
         var updated = _settings.Current with
         {
-            CaptureHotkey = (_captureBox.Text ?? "").Trim(),
+            CaptureHotkey = _capturePicker.Hotkey,
+            TextCaptureHotkey = _textCapturePicker.Hotkey,
             DesktopBehaviour = _desktopBox.SelectedIndex == 1 ? DesktopBehaviour.NewWindowHere : DesktopBehaviour.FollowMe,
             RingSize = (int)(_ringSizeBox.Value ?? _settings.Current.RingSize),
             DefaultImageFormat = (ImageFormatKind)Math.Max(0, _formatBox.SelectedIndex),
@@ -127,13 +143,22 @@ public partial class SettingsWindow : Window
     private bool ValidateHotkey(string? text, string label)
     {
         if (string.IsNullOrWhiteSpace(text)) return true;   // unbound is fine
-        try { Hotkey.Parse(text); return true; }
-        catch
-        {
-            _errorText.Text = $"{label} hotkey isn't valid — use modifiers + a letter/number/Fn key, e.g. Alt+Shift+Q.";
-            _errorText.IsVisible = true;
-            return false;
-        }
+        if (TryParseHotkey(text) is not null) return true;
+        ShowError($"{label} hotkey isn't valid — use modifiers + a letter/number/Fn key, e.g. Alt+Shift+Q.");
+        return false;
+    }
+
+    private static Hotkey? TryParseHotkey(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        try { return Hotkey.Parse(text); }
+        catch { return null; }
+    }
+
+    private void ShowError(string message)
+    {
+        _errorText.Text = message;
+        _errorText.IsVisible = true;
     }
 
     private void OnCancel(object? sender, RoutedEventArgs e) => Close();

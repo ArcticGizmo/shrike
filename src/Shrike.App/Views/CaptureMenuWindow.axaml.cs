@@ -15,6 +15,7 @@ internal enum CaptureMenuChoice
     Record,
     Pipette,
     Recent,
+    CopyText,
 }
 
 /// <summary>
@@ -98,6 +99,7 @@ public partial class CaptureMenuWindow : Window
             case Key.D4 or Key.NumPad4: Choose(CaptureMenuChoice.Record); break;
             case Key.D5 or Key.NumPad5: Choose(CaptureMenuChoice.Pipette); break;
             case Key.D6 or Key.NumPad6 when HasRecent: Choose(CaptureMenuChoice.Recent); break;
+            case Key.T: Choose(CaptureMenuChoice.CopyText); break;
             case Key.D: CycleDelay(); break;
             case Key.Escape: Cancel(); break;
         }
@@ -109,6 +111,7 @@ public partial class CaptureMenuWindow : Window
     private void OnRecord(object? sender, RoutedEventArgs e) => Choose(CaptureMenuChoice.Record);
     private void OnPickColour(object? sender, RoutedEventArgs e) => Choose(CaptureMenuChoice.Pipette);
     private void OnRecent(object? sender, RoutedEventArgs e) => Choose(CaptureMenuChoice.Recent);
+    private void OnCopyText(object? sender, RoutedEventArgs e) => Choose(CaptureMenuChoice.CopyText);
     private void OnDelay(object? sender, RoutedEventArgs e) => CycleDelay();
 
     /// <summary>Step the delay to the next offered value (wrapping), refresh the UI, and notify.</summary>
@@ -135,7 +138,7 @@ public partial class CaptureMenuWindow : Window
                 : new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#8A7C68"));
         }
 
-        foreach (var name in new[] { "RegionBadge", "MonitorBadge", "AllBadge" })
+        foreach (var name in new[] { "RegionBadge", "MonitorBadge", "AllBadge", "TextBadge" })
         {
             if (this.FindControl<TextBlock>(name) is { } b)
             {

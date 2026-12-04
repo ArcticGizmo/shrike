@@ -14,6 +14,30 @@ public class HotkeyTests
     }
 
     [Theory]
+    [InlineData(HotkeyModifiers.Alt | HotkeyModifiers.Shift, "q", "Alt+Shift+Q")]
+    [InlineData(HotkeyModifiers.Control, "7", "Ctrl+7")]
+    [InlineData(HotkeyModifiers.Win, "T", "Win+T")]
+    [InlineData(HotkeyModifiers.Shift, "F5", "Shift+F5")]
+    [InlineData(HotkeyModifiers.None, "F13", "F13")]
+    public void Recorded_chord_becomes_a_hotkey(HotkeyModifiers mods, string key, string expected)
+    {
+        var hk = Hotkey.TryFromChord(mods, key, out var problem);
+        Assert.Null(problem);
+        Assert.Equal(expected, hk?.ToString());
+    }
+
+    [Theory]
+    [InlineData(HotkeyModifiers.None, "Q")]     // would swallow typing
+    [InlineData(HotkeyModifiers.Shift, "Q")]    // would swallow capitals
+    [InlineData(HotkeyModifiers.None, "F5")]    // apps use F1–F12 bare
+    [InlineData(HotkeyModifiers.Control, "SPACE")] // not a supported key
+    public void Unusable_chords_are_refused_with_a_reason(HotkeyModifiers mods, string key)
+    {
+        Assert.Null(Hotkey.TryFromChord(mods, key, out var problem));
+        Assert.False(string.IsNullOrEmpty(problem));
+    }
+
+    [Theory]
     [InlineData("Alt+Shift+Q")]
     [InlineData("shift+alt+q")]      // order- and case-insensitive
     [InlineData(" Alt + Shift + Q ")]
