@@ -8,6 +8,18 @@ All notable changes to Shrike are recorded here, newest first. Dates are ISO-860
 
 ---
 
+## [v0.3.12] - 2026-12-04
+
+- Extract text from screenshots in the editor (whole image or an area)
+- Capture menu "T": copy text from a region straight to the clipboard
+- Optional hotkey for copying text from a region
+- Set hotkeys by pressing them instead of typing
+- Update alerts arrive as Windows notifications
+- Timeline close and delete buttons no longer show a blank box
+- Centred labels on the changelog Close button and zoom readout
+
+---
+
 ## [v0.3.11] - 2026-12-04
 
 - New screenshots copy to the clipboard automatically (toggle in Settings)
