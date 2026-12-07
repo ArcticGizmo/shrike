@@ -150,20 +150,7 @@ public sealed class ColorResultWindow : Window
     {
         base.OnOpened(e);
 
-        // Sit just off the anchor, nudged back onto the screen if we'd overflow its right/bottom edge.
-        var screen = Screens.ScreenFromPoint(_anchor);
-        var pos = new PixelPoint(_anchor.X + 8, _anchor.Y + 8);
-        if (screen is not null)
-        {
-            var wpx = (int)(Bounds.Width * screen.Scaling);
-            var hpx = (int)(Bounds.Height * screen.Scaling);
-            var b = screen.Bounds;
-            pos = new PixelPoint(
-                Math.Clamp(pos.X, b.X, Math.Max(b.X, b.Right - wpx)),
-                Math.Clamp(pos.Y, b.Y, Math.Max(b.Y, b.Bottom - hpx)));
-        }
-
-        Position = pos;
+        PopupPlacement.PlaceNear(this, _anchor);
         Activate();
         Focus();
     }

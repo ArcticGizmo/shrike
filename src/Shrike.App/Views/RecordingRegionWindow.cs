@@ -131,7 +131,7 @@ public sealed class RecordingRegionWindow : Window
         Content = _root;
     }
 
-    private static MonitorInfo MonitorFor(PixelBounds region, IReadOnlyList<MonitorInfo> monitors)
+    internal static MonitorInfo MonitorFor(PixelBounds region, IReadOnlyList<MonitorInfo> monitors)
     {
         var cx = region.X + region.Width / 2;
         var cy = region.Y + region.Height / 2;

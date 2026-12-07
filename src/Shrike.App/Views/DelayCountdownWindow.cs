@@ -172,7 +172,8 @@ public sealed class DelayCountdownWindow : Window
 
         // Top-centre of the target monitor, nudged down a little from the edge.
         var b = _monitor.Bounds;
-        var wpx = (int)(Bounds.Width * _monitor.Scale);
+        // ClientSize: Bounds is still the pre-SizeToContent default at Opened (see PopupPlacement).
+        var wpx = (int)(ClientSize.Width * _monitor.Scale);
         var x = b.X + Math.Max(0, (b.Width - wpx) / 2);
         var y = b.Y + (int)(64 * _monitor.Scale);
         Position = new PixelPoint(x, y);

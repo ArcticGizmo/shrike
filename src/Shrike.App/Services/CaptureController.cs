@@ -34,6 +34,7 @@ internal sealed class CaptureController
     private EditorWindow? _editor;
     private CaptureMenuWindow? _menu;
     private DelayCountdownWindow? _delayPill;
+    private TextCopyFeedbackWindow? _textFeedback;
     private Recorder? _recorder;
     private RecordingHudWindow? _hud;
     private RecordingRegionWindow? _regionWindow;
@@ -83,6 +84,7 @@ internal sealed class CaptureController
             return;
         }
 
+        DismissTextFeedback();
         var monitors = MonitorsOrFallback();
 
         // Freeze the CLEAN desktop first — before we dim — so no scrim ever ends up in a capture.
@@ -288,6 +290,7 @@ internal sealed class CaptureController
             return;
         }
 
+        DismissTextFeedback();
         var monitors = MonitorsOrFallback();
 
         // Reuse the chooser's clean snapshot when there is one; otherwise freeze now. The magnifier
@@ -497,36 +500,49 @@ internal sealed class CaptureController
             catch { return; }
         }
 
+        // Keep the user's eye on the region they just picked: it stays framed with a spinner while OCR runs,
+        // and the result grows out of that spinner.
+        DismissTextFeedback();
+        var feedback = new TextCopyFeedbackWindow(region, MonitorsOrFallback());
+        feedback.Closed += (_, _) => { if (ReferenceEquals(_textFeedback, feedback)) _textFeedback = null; };
+        _textFeedback = feedback;
+        feedback.Show();
+
+        var (ok, title, detail) = await CopyTextToClipboard(image);
+        feedback.ShowResult(ok, title, detail);
+    }
+
+    private static async Task<(bool Ok, string Title, string? Detail)> CopyTextToClipboard(CapturedImage image)
+    {
         RecognitionResult? result;
         try { result = await Task.Run(() => TextRecognizer.RecognizeAsync(image)); }
         catch (Exception ex)
         {
-            ToastWindow.Show($"Couldn't read text: {ex.Message}");
-            return;
+            return (false, "Couldn't read text", ex.Message);
         }
 
         if (result is null)
-        {
-            ToastWindow.Show("Copying text needs a Windows language pack with OCR (Settings › Time & language).");
-            return;
-        }
+            return (false, "Text recognition isn't available",
+                "Add a Windows language pack with OCR (Settings › Time & language).");
         if (result.Lines.Count == 0)
-        {
-            ToastWindow.Show("No text found in that area");
-            return;
-        }
+            return (false, "No text found in that area", null);
 
         var text = string.Join(Environment.NewLine, result.Lines.Select(l => l.Text));
         if (!ClipboardImage.SetText(IntPtr.Zero, text))
-        {
-            ToastWindow.Show("Clipboard busy — try again");
-            return;
-        }
+            return (false, "Clipboard busy — try again", null);
 
         var first = result.Lines[0].Text;
-        ToastWindow.Show(result.Lines.Count == 1
-            ? $"Copied “{(first.Length <= 50 ? first : first[..49] + "…")}”"
-            : $"Copied {result.Lines.Count} lines of text");
+        return (true, "Copied to clipboard", result.Lines.Count == 1
+            ? $"“{(first.Length <= 50 ? first : first[..49] + "…")}”"
+            : $"{result.Lines.Count} lines of text");
+    }
+
+    /// <summary>Drop a lingering copy-text result before the next capture surface opens, so it can't sit
+    /// over the new overlays.</summary>
+    private void DismissTextFeedback()
+    {
+        _textFeedback?.Close();
+        _textFeedback = null;
     }
 
     // ---- recording (M4.3) ----
