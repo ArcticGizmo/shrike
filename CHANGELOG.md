@@ -8,6 +8,14 @@ All notable changes to Shrike are recorded here, newest first. Dates are ISO-860
 
 ---
 
+## [v0.3.14] - 2026-12-07
+
+- Capture menu opens beside the cursor, clear of the taskbar
+- Copy text shows a spinner on the selection, then "Copied to clipboard"
+- Toasts appear centred on the monitor you're using
+
+---
+
 ## [v0.3.13] - 2026-12-04
 
 - Settings split into pages with a side menu

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Shrike.App.Native;
 
@@ -62,12 +63,21 @@ public sealed class ToastWindow : Window
     {
         base.OnOpened(e);
 
-        var screen = Screens.Primary ?? Screens.All.FirstOrDefault();
+        // The monitor the user is working on, not the primary: on a multi-monitor desk a toast on another
+        // screen reads as appearing somewhere random, or goes unseen.
+        Screen? screen = null;
+        if (OperatingSystem.IsWindows())
+        {
+            var (cx, cy) = CursorPosition.Get();
+            screen = Screens.ScreenFromPoint(new PixelPoint(cx, cy));
+        }
+        screen ??= Screens.Primary ?? Screens.All.FirstOrDefault();
         if (screen is not null)
         {
             var b = screen.WorkingArea;
-            var wpx = (int)(Bounds.Width * screen.Scaling);
-            var hpx = (int)(Bounds.Height * screen.Scaling);
+            // ClientSize: Bounds is still the pre-SizeToContent default at Opened (see PopupPlacement).
+            var wpx = (int)(ClientSize.Width * screen.Scaling);
+            var hpx = (int)(ClientSize.Height * screen.Scaling);
             Position = new PixelPoint(
                 b.X + (b.Width - wpx) / 2,
                 b.Y + (int)(b.Height * 0.82) - hpx / 2);
