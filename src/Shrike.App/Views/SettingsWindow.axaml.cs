@@ -34,7 +34,7 @@ public partial class SettingsWindow : Window
     private readonly SettingsService _settings;
 
     private TextBox _saveDirBox = null!;
-    private HotkeyPicker _capturePicker = null!, _textCapturePicker = null!;
+    private HotkeyPicker _capturePicker = null!, _regionCapturePicker = null!, _textCapturePicker = null!;
     private ComboBox _desktopBox = null!, _formatBox = null!, _toolbarPositionBox = null!;
     private NumericUpDown _ringSizeBox = null!;
     private CheckBox _autostartBox = null!, _changelogBox = null!, _copyOnCaptureBox = null!, _largeIconsBox = null!;
@@ -60,8 +60,9 @@ public partial class SettingsWindow : Window
         InitializeComponent();
 
         _capturePicker = Find<HotkeyPicker>("CaptureHotkeyPicker");
+        _regionCapturePicker = Find<HotkeyPicker>("RegionCaptureHotkeyPicker");
         _textCapturePicker = Find<HotkeyPicker>("TextCaptureHotkeyPicker");
-        foreach (var picker in new[] { _capturePicker, _textCapturePicker })
+        foreach (var picker in new[] { _capturePicker, _regionCapturePicker, _textCapturePicker })
         {
             picker.RecordingStarted += () => hotkeys?.Suspend();
             picker.RecordingEnded += () => hotkeys?.Resume();
@@ -120,6 +121,7 @@ public partial class SettingsWindow : Window
     private void LoadFrom(AppSettings s)
     {
         _capturePicker.Hotkey = s.CaptureHotkey;
+        _regionCapturePicker.Hotkey = s.RegionCaptureHotkey;
         _textCapturePicker.Hotkey = s.TextCaptureHotkey;
         _desktopBox.SelectedIndex = s.DesktopBehaviour == DesktopBehaviour.NewWindowHere ? 1 : 0;
         _ringSizeBox.Value = s.RingSize;
@@ -205,14 +207,24 @@ public partial class SettingsWindow : Window
 
     private void OnSave(object? sender, RoutedEventArgs e)
     {
-        // The hotkey must parse (empty = unbound). Show the problem rather than silently dropping it.
-        if (!ValidateHotkey(_capturePicker.Hotkey, "Capture") || !ValidateHotkey(_textCapturePicker.Hotkey, "Copy text"))
-            return;
+        // Each hotkey must parse (empty = unbound). Show the problem rather than silently dropping it.
+        (HotkeyPicker Picker, string Label)[] hotkeys =
+        [
+            (_capturePicker, "Capture"),
+            (_regionCapturePicker, "Region or window"),
+            (_textCapturePicker, "Copy text"),
+        ];
+        foreach (var (picker, label) in hotkeys)
+            if (!ValidateHotkey(picker.Hotkey, label)) return;
         // Windows gives a combo to one registration only, so a shared combo would leave one of them dead.
-        if (TryParseHotkey(_capturePicker.Hotkey) is { } capture && capture == TryParseHotkey(_textCapturePicker.Hotkey))
+        for (var i = 0; i < hotkeys.Length; i++)
+        for (var j = i + 1; j < hotkeys.Length; j++)
         {
-            ShowError("The capture and copy-text hotkeys can't be the same.", "general");
-            return;
+            if (TryParseHotkey(hotkeys[i].Picker.Hotkey) is { } a && a == TryParseHotkey(hotkeys[j].Picker.Hotkey))
+            {
+                ShowError($"The {hotkeys[i].Label} and {hotkeys[j].Label} hotkeys can't be the same.", "general");
+                return;
+            }
         }
 
         var dir = string.IsNullOrWhiteSpace(_saveDirBox.Text) ? null : _saveDirBox.Text!.Trim();
@@ -221,6 +233,7 @@ public partial class SettingsWindow : Window
         {
             CaptureHotkey = _capturePicker.Hotkey,
             TextCaptureHotkey = _textCapturePicker.Hotkey,
+            RegionCaptureHotkey = _regionCapturePicker.Hotkey,
             DesktopBehaviour = _desktopBox.SelectedIndex == 1 ? DesktopBehaviour.NewWindowHere : DesktopBehaviour.FollowMe,
             RingSize = (int)(_ringSizeBox.Value ?? _settings.Current.RingSize),
             DefaultImageFormat = (ImageFormatKind)Math.Max(0, _formatBox.SelectedIndex),

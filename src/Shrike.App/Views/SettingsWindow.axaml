@@ -144,13 +144,21 @@
                         <TextBlock Classes="pageTitle" Text="General" />
 
                         <TextBlock Classes="section" Text="HOTKEYS" />
-                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" RowSpacing="12">
+                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
                             <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Capture" />
                             <controls:HotkeyPicker Grid.Row="0" Grid.Column="1" Name="CaptureHotkeyPicker" />
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="Copy text"
+                            <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="Region or window"
                                        VerticalAlignment="Top" Margin="0,8,0,0" />
                             <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+                                <controls:HotkeyPicker Name="RegionCaptureHotkeyPicker" />
+                                <TextBlock Classes="hint"
+                                           Text="Skips the menu: drag a region or click a window to capture it." />
+                            </StackPanel>
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Classes="label" Text="Copy text"
+                                       VerticalAlignment="Top" Margin="0,8,0,0" />
+                            <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4">
                                 <controls:HotkeyPicker Name="TextCaptureHotkeyPicker" />
                                 <TextBlock Classes="hint"
                                            Text="Skips the menu: drag over some text and it's copied to the clipboard." />

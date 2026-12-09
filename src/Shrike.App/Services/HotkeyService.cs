@@ -5,8 +5,8 @@ using Shrike.Core.Hotkeys;
 namespace Shrike.App.Services;
 
 /// <summary>
-/// Owns the app's global hotkeys: the capture chooser (default <c>Alt+Shift+Q</c>) and the optional
-/// "copy text from a region" shortcut (unbound by default). Either can be unbound. <see cref="Apply"/>
+/// Owns the app's global hotkeys: the capture chooser (default <c>Alt+Shift+Q</c>) plus the optional
+/// "region or window" and "copy text from a region" shortcuts (unbound by default). Any can be unbound. <see cref="Apply"/>
 /// re-registers from the current settings, so a rebind in the settings window takes effect immediately.
 /// Must be constructed and driven on the Avalonia UI thread (see <see cref="MessageWindow"/>).
 /// </summary>
@@ -15,6 +15,7 @@ internal sealed class HotkeyService : IDisposable
 {
     private const int CaptureHotkeyId = 1;
     private const int TextCaptureHotkeyId = 2;
+    private const int RegionCaptureHotkeyId = 3;
 
     private MessageWindow? _window;
 
@@ -24,6 +25,9 @@ internal sealed class HotkeyService : IDisposable
     /// <summary>Raised on the UI thread when the copy-text hotkey fires.</summary>
     public event Action? TextCaptureRequested;
 
+    /// <summary>Raised on the UI thread when the region-or-window hotkey fires.</summary>
+    public event Action? RegionCaptureRequested;
+
     public void Start()
     {
         _window = new MessageWindow("ShrikeHotkeyWindow");
@@ -32,14 +36,16 @@ internal sealed class HotkeyService : IDisposable
 
     private string? _captureHotkey;
     private string? _textCaptureHotkey;
+    private string? _regionCaptureHotkey;
     private bool _suspended;
 
     /// <summary>Register (or re-register) the hotkeys from their settings strings. A bad/empty string is
     /// simply left unbound — never fatal. While suspended the strings are only remembered.</summary>
-    public void Apply(string? captureHotkey, string? textCaptureHotkey)
+    public void Apply(string? captureHotkey, string? textCaptureHotkey, string? regionCaptureHotkey)
     {
         _captureHotkey = captureHotkey;
         _textCaptureHotkey = textCaptureHotkey;
+        _regionCaptureHotkey = regionCaptureHotkey;
         if (!_suspended) Reregister();
     }
 
@@ -62,6 +68,7 @@ internal sealed class HotkeyService : IDisposable
         Unregister();
         Register(CaptureHotkeyId, _captureHotkey);
         Register(TextCaptureHotkeyId, _textCaptureHotkey);
+        Register(RegionCaptureHotkeyId, _regionCaptureHotkey);
     }
 
     private void Unregister()
@@ -69,6 +76,7 @@ internal sealed class HotkeyService : IDisposable
         if (_window is null) return;
         _window.UnregisterHotkey(CaptureHotkeyId);
         _window.UnregisterHotkey(TextCaptureHotkeyId);
+        _window.UnregisterHotkey(RegionCaptureHotkeyId);
     }
 
     private void Register(int id, string? text)
@@ -90,6 +98,7 @@ internal sealed class HotkeyService : IDisposable
         {
             case CaptureHotkeyId: CaptureRequested?.Invoke(); break;
             case TextCaptureHotkeyId: TextCaptureRequested?.Invoke(); break;
+            case RegionCaptureHotkeyId: RegionCaptureRequested?.Invoke(); break;
         }
     }
 
