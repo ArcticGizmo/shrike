@@ -125,6 +125,11 @@ internal sealed class CaptureController
     public void RepeatLastCapture()
         => RunAfter(EditorHideSettle, () => RunChoice(_lastCaptureChoice, null));
 
+    /// <summary>The optional region-or-window hotkey: go straight to the region picker, as if "Region or
+    /// window" had been chosen from the menu (so the editor's quick "New capture" repeats it too). No
+    /// self-timer — that's a chooser option.</summary>
+    public void QuickRegionCapture() => RunChoice(CaptureMenuChoice.Region, null);
+
     /// <summary>Editor "New capture ▾": open the full chooser after the editor has minimised out of shot.</summary>
     public void ShowCaptureMenuFromEditor()
         => RunAfter(EditorHideSettle, ShowCaptureMenu);

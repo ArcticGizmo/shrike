@@ -82,10 +82,12 @@ public partial class App : Application
                 _hotkeys = new HotkeyService();
                 _hotkeys.CaptureRequested += () => _capture?.ShowCaptureMenu();
                 _hotkeys.TextCaptureRequested += () => _capture?.BeginTextCapture();
+                _hotkeys.RegionCaptureRequested += () => _capture?.QuickRegionCapture();
                 _hotkeys.Start();
-                _hotkeys.Apply(_settings!.Current.CaptureHotkey, _settings.Current.TextCaptureHotkey);
+                var cur = _settings!.Current;
+                _hotkeys.Apply(cur.CaptureHotkey, cur.TextCaptureHotkey, cur.RegionCaptureHotkey);
                 // Re-register whenever the user rebinds in the settings window.
-                _settings.Changed += ns => _hotkeys?.Apply(ns.CaptureHotkey, ns.TextCaptureHotkey);
+                _settings.Changed += ns => _hotkeys?.Apply(ns.CaptureHotkey, ns.TextCaptureHotkey, ns.RegionCaptureHotkey);
             }
 
             // Forwarded actions from a second launch arrive on a pool thread — marshal to the UI thread.

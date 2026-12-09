@@ -8,6 +8,12 @@ All notable changes to Shrike are recorded here, newest first. Dates are ISO-860
 
 ---
 
+## [v0.3.15] - 2026-12-09
+
+- Optional "Region or window" hotkey that skips the capture menu
+
+---
+
 ## [v0.3.14] - 2026-12-07
 
 - Capture menu opens beside the cursor, clear of the taskbar

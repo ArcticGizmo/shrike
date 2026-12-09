@@ -35,6 +35,9 @@ public sealed record AppSettings
     /// <summary>Goes straight to "copy text from a region", skipping the chooser. Unbound by default.</summary>
     public string TextCaptureHotkey { get; init; } = "";
 
+    /// <summary>Goes straight to the "Region or window" picker, skipping the chooser. Unbound by default.</summary>
+    public string RegionCaptureHotkey { get; init; } = "";
+
     public DesktopBehaviour DesktopBehaviour { get; init; } = DesktopBehaviour.FollowMe;
 
     /// <summary>Max captures kept in the recent ring.</summary>
