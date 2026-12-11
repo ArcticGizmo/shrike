@@ -144,7 +144,7 @@
                         <TextBlock Classes="pageTitle" Text="General" />
 
                         <TextBlock Classes="section" Text="HOTKEYS" />
-                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
+                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12">
                             <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Capture" />
                             <controls:HotkeyPicker Grid.Row="0" Grid.Column="1" Name="CaptureHotkeyPicker" />
 
@@ -162,6 +162,27 @@
                                 <controls:HotkeyPicker Name="TextCaptureHotkeyPicker" />
                                 <TextBlock Classes="hint"
                                            Text="Skips the menu: drag over some text and it's copied to the clipboard." />
+                            </StackPanel>
+
+                            <!-- Read-only: an in-app shortcut, not a global hotkey, so it isn't rebindable. -->
+                            <TextBlock Grid.Row="3" Grid.Column="0" Classes="label" Text="Settings"
+                                       VerticalAlignment="Top" Margin="0,4,0,0" />
+                            <StackPanel Grid.Row="3" Grid.Column="1" Spacing="4">
+                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,4,0,0">
+                                    <Border Background="#3A2F1E" BorderBrush="#57472E" BorderThickness="1,1,1,2"
+                                            CornerRadius="4" Padding="6,1">
+                                        <TextBlock Text="Ctrl" Foreground="#EDE6DA" FontSize="11"
+                                                   FontFamily="Consolas,monospace" />
+                                    </Border>
+                                    <TextBlock Text="+" Foreground="#9A8F7D" VerticalAlignment="Center" />
+                                    <Border Background="#3A2F1E" BorderBrush="#57472E" BorderThickness="1,1,1,2"
+                                            CornerRadius="4" Padding="6,1">
+                                        <TextBlock Text="," Foreground="#EDE6DA" FontSize="11"
+                                                   FontFamily="Consolas,monospace" />
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Classes="hint"
+                                           Text="While Shrike is in focus, opens these settings. Fixed — can't be changed." />
                             </StackPanel>
                         </Grid>
 
