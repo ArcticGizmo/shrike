@@ -112,6 +112,7 @@ internal sealed class CaptureController
             RunChoice(choice, frozen, delay);
         };
         menu.Cancelled += TeardownChooser;
+        menu.SettingsRequested += () => OpenSettings?.Invoke();
         menu.Closed += (_, _) => { if (ReferenceEquals(_menu, menu)) _menu = null; };
 
         _menu = menu;
@@ -317,6 +318,7 @@ internal sealed class CaptureController
         foreach (var monitor in monitors)
         {
             var overlay = new OverlayWindow(session, monitor, _frozen, windows, showFrozen: showFrozen);
+            overlay.SettingsRequested += () => OpenSettings?.Invoke();
             _overlays.Add(overlay);
             overlay.Show();
         }
@@ -349,6 +351,7 @@ internal sealed class CaptureController
         {
             var overlay = new OverlayWindow(session, monitor, _frozen, [], pipette: true, showFrozen: true);
             overlay.ColorPicked += OnColorPicked;
+            overlay.SettingsRequested += () => OpenSettings?.Invoke();
             _overlays.Add(overlay);
             overlay.Show();
         }

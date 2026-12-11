@@ -818,6 +818,8 @@ public partial class EditorWindow : Window
             else if (e.Key is Key.OemMinus or Key.Subtract) { _surface?.ZoomOut(); e.Handled = true; }
             else if (e.Key is Key.D0 or Key.NumPad0) { _surface?.ZoomToFit(); e.Handled = true; }
             else if (e.Key is Key.D1 or Key.NumPad1) { _surface?.ZoomToActual(); e.Handled = true; }
+            // Ctrl+, opens Settings (same as the cog).
+            else if (e.Key == Key.OemComma) { _openSettings?.Invoke(); e.Handled = true; }
         }
         else if (e.Key is Key.Delete or Key.Back) { _surface?.DeleteSelected(); e.Handled = true; }
         // Single-key tool shortcuts (no Ctrl/Alt). Suppressed while typing a text label by the guard above.

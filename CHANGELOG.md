@@ -8,6 +8,13 @@ All notable changes to Shrike are recorded here, newest first. Dates are ISO-860
 
 ---
 
+## [v0.3.16] - 2026-12-11
+
+- Ctrl+, opens Settings from the editor, capture menu and region picker
+- Settings lists the Ctrl+, shortcut under Hotkeys
+
+---
+
 ## [v0.3.15] - 2026-12-09
 
 - Optional "Region or window" hotkey that skips the capture menu

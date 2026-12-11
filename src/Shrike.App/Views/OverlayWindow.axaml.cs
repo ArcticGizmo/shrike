@@ -148,7 +148,17 @@ public partial class OverlayWindow : Window
         base.OnKeyDown(e);
         if (e.Key == Key.Escape)
             _session.Cancel();
+        // Ctrl+, backs out of the selection and opens Settings (the overlay would otherwise cover it).
+        else if (e.Key == Key.OemComma && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            _session.Cancel();
+            SettingsRequested?.Invoke();
+            e.Handled = true;
+        }
     }
+
+    /// <summary>Ctrl+, — the selection has been cancelled and the caller should open Settings.</summary>
+    internal event Action? SettingsRequested;
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {

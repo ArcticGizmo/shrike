@@ -36,6 +36,8 @@ public partial class CaptureMenuWindow : Window
 
     internal event Action<CaptureMenuChoice>? Chosen;
     internal event Action? Cancelled;
+    /// <summary>Ctrl+, — the chooser has cancelled itself and the caller should open Settings.</summary>
+    internal event Action? SettingsRequested;
     /// <summary>Raised whenever the delay modifier changes, so the caller can remember it.</summary>
     internal event Action<int>? DelayChanged;
 
@@ -78,6 +80,15 @@ public partial class CaptureMenuWindow : Window
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        // Ctrl+, backs out of the capture and opens Settings.
+        if (e.Key == Key.OemComma && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            if (_done) return;
+            Cancel();
+            SettingsRequested?.Invoke();
+            e.Handled = true;
+            return;
+        }
         switch (e.Key)
         {
             case Key.D1 or Key.NumPad1: Choose(CaptureMenuChoice.Region); break;
