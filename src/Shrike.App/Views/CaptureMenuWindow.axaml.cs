@@ -16,11 +16,12 @@ internal enum CaptureMenuChoice
     Pipette,
     Recent,
     CopyText,
+    Measure,
 }
 
 /// <summary>
 /// A small popup that appears at the cursor when the single capture hotkey fires, letting the user pick a
-/// capture mode (grouped as SCREENSHOT / RECORD / TOOLS; 1–6 or click; Esc / click-away cancels). It also
+/// capture mode (grouped as SCREENSHOT / RECORD / TOOLS; 1–6, T, M or click; Esc / click-away cancels). It also
 /// carries a self-timer "Delay" modifier (D cycles Off → 3 → 5 → 10s) that applies to the screenshot
 /// modes only — the chosen delay is read back via <see cref="DelaySeconds"/> when a mode is picked.
 /// </summary>
@@ -98,6 +99,7 @@ public partial class CaptureMenuWindow : Window
             case Key.D5 or Key.NumPad5: Choose(CaptureMenuChoice.Pipette); break;
             case Key.D6 or Key.NumPad6 when HasRecent: Choose(CaptureMenuChoice.Recent); break;
             case Key.T: Choose(CaptureMenuChoice.CopyText); break;
+            case Key.M: Choose(CaptureMenuChoice.Measure); break;
             case Key.D: CycleDelay(); break;
             case Key.Escape: Cancel(); break;
         }
@@ -110,6 +112,7 @@ public partial class CaptureMenuWindow : Window
     private void OnPickColour(object? sender, RoutedEventArgs e) => Choose(CaptureMenuChoice.Pipette);
     private void OnRecent(object? sender, RoutedEventArgs e) => Choose(CaptureMenuChoice.Recent);
     private void OnCopyText(object? sender, RoutedEventArgs e) => Choose(CaptureMenuChoice.CopyText);
+    private void OnMeasure(object? sender, RoutedEventArgs e) => Choose(CaptureMenuChoice.Measure);
     private void OnDelay(object? sender, RoutedEventArgs e) => CycleDelay();
 
     /// <summary>Step the delay to the next offered value (wrapping), refresh the UI, and notify.</summary>

@@ -144,7 +144,7 @@
                         <TextBlock Classes="pageTitle" Text="General" />
 
                         <TextBlock Classes="section" Text="HOTKEYS" />
-                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12">
+                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12">
                             <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Capture" />
                             <controls:HotkeyPicker Grid.Row="0" Grid.Column="1" Name="CaptureHotkeyPicker" />
 
@@ -164,10 +164,18 @@
                                            Text="Skips the menu: drag over some text and it's copied to the clipboard." />
                             </StackPanel>
 
-                            <!-- Read-only: an in-app shortcut, not a global hotkey, so it isn't rebindable. -->
-                            <TextBlock Grid.Row="3" Grid.Column="0" Classes="label" Text="Settings"
-                                       VerticalAlignment="Top" Margin="0,4,0,0" />
+                            <TextBlock Grid.Row="3" Grid.Column="0" Classes="label" Text="Measure"
+                                       VerticalAlignment="Top" Margin="0,8,0,0" />
                             <StackPanel Grid.Row="3" Grid.Column="1" Spacing="4">
+                                <controls:HotkeyPicker Name="MeasureHotkeyPicker" />
+                                <TextBlock Classes="hint"
+                                           Text="Skips the menu: drag rulers on screen to see how far apart things are." />
+                            </StackPanel>
+
+                            <!-- Read-only: an in-app shortcut, not a global hotkey, so it isn't rebindable. -->
+                            <TextBlock Grid.Row="4" Grid.Column="0" Classes="label" Text="Settings"
+                                       VerticalAlignment="Top" Margin="0,4,0,0" />
+                            <StackPanel Grid.Row="4" Grid.Column="1" Spacing="4">
                                 <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,4,0,0">
                                     <Border Background="#3A2F1E" BorderBrush="#57472E" BorderThickness="1,1,1,2"
                                             CornerRadius="4" Padding="6,1">

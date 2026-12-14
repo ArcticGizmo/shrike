@@ -28,6 +28,7 @@ public class SettingsStoreTests
                 CaptureHotkey = "Ctrl+Alt+P",
                 TextCaptureHotkey = "Alt+Shift+T",
                 RegionCaptureHotkey = "Alt+Shift+R",
+                MeasureHotkey = "Alt+Shift+M",
                 DesktopBehaviour = DesktopBehaviour.NewWindowHere,
                 RingSize = 25,
                 RingByteCap = 256L * 1024 * 1024,
@@ -124,6 +125,12 @@ public class SettingsStoreTests
     public void Region_capture_hotkey_defaults_unbound()
     {
         Assert.Equal("", AppSettings.Default.RegionCaptureHotkey);
+    }
+
+    [Fact]
+    public void Measure_hotkey_defaults_unbound()
+    {
+        Assert.Equal("", AppSettings.Default.MeasureHotkey);
     }
 
     [Fact]
