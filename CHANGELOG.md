@@ -8,6 +8,15 @@ All notable changes to Shrike are recorded here, newest first. Dates are ISO-860
 
 ---
 
+## [v0.3.17] - 2026-12-14
+
+- Measure distance (`M` in the capture menu): on-screen pixel rulers
+- Rulers snap to window and screen edges (`S` toggles)
+- Shift keeps rulers straight; arrow keys nudge; Ctrl+C copies readings
+- Optional Measure hotkey and `--measure` launch verb
+
+---
+
 ## [v0.3.16] - 2026-12-11
 
 - Ctrl+, opens Settings from the editor, capture menu and region picker

@@ -34,7 +34,8 @@ public partial class SettingsWindow : Window
     private readonly SettingsService _settings;
 
     private TextBox _saveDirBox = null!;
-    private HotkeyPicker _capturePicker = null!, _regionCapturePicker = null!, _textCapturePicker = null!;
+    private HotkeyPicker _capturePicker = null!, _regionCapturePicker = null!, _textCapturePicker = null!,
+        _measurePicker = null!;
     private ComboBox _desktopBox = null!, _formatBox = null!, _toolbarPositionBox = null!;
     private NumericUpDown _ringSizeBox = null!;
     private CheckBox _autostartBox = null!, _changelogBox = null!, _copyOnCaptureBox = null!, _largeIconsBox = null!;
@@ -62,7 +63,8 @@ public partial class SettingsWindow : Window
         _capturePicker = Find<HotkeyPicker>("CaptureHotkeyPicker");
         _regionCapturePicker = Find<HotkeyPicker>("RegionCaptureHotkeyPicker");
         _textCapturePicker = Find<HotkeyPicker>("TextCaptureHotkeyPicker");
-        foreach (var picker in new[] { _capturePicker, _regionCapturePicker, _textCapturePicker })
+        _measurePicker = Find<HotkeyPicker>("MeasureHotkeyPicker");
+        foreach (var picker in new[] { _capturePicker, _regionCapturePicker, _textCapturePicker, _measurePicker })
         {
             picker.RecordingStarted += () => hotkeys?.Suspend();
             picker.RecordingEnded += () => hotkeys?.Resume();
@@ -123,6 +125,7 @@ public partial class SettingsWindow : Window
         _capturePicker.Hotkey = s.CaptureHotkey;
         _regionCapturePicker.Hotkey = s.RegionCaptureHotkey;
         _textCapturePicker.Hotkey = s.TextCaptureHotkey;
+        _measurePicker.Hotkey = s.MeasureHotkey;
         _desktopBox.SelectedIndex = s.DesktopBehaviour == DesktopBehaviour.NewWindowHere ? 1 : 0;
         _ringSizeBox.Value = s.RingSize;
         _formatBox.SelectedIndex = (int)s.DefaultImageFormat;   // Png=0, Jpeg=1, WebP=2
@@ -213,6 +216,7 @@ public partial class SettingsWindow : Window
             (_capturePicker, "Capture"),
             (_regionCapturePicker, "Region or window"),
             (_textCapturePicker, "Copy text"),
+            (_measurePicker, "Measure"),
         ];
         foreach (var (picker, label) in hotkeys)
             if (!ValidateHotkey(picker.Hotkey, label)) return;
@@ -234,6 +238,7 @@ public partial class SettingsWindow : Window
             CaptureHotkey = _capturePicker.Hotkey,
             TextCaptureHotkey = _textCapturePicker.Hotkey,
             RegionCaptureHotkey = _regionCapturePicker.Hotkey,
+            MeasureHotkey = _measurePicker.Hotkey,
             DesktopBehaviour = _desktopBox.SelectedIndex == 1 ? DesktopBehaviour.NewWindowHere : DesktopBehaviour.FollowMe,
             RingSize = (int)(_ringSizeBox.Value ?? _settings.Current.RingSize),
             DefaultImageFormat = (ImageFormatKind)Math.Max(0, _formatBox.SelectedIndex),

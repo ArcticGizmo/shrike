@@ -83,11 +83,13 @@ public partial class App : Application
                 _hotkeys.CaptureRequested += () => _capture?.ShowCaptureMenu();
                 _hotkeys.TextCaptureRequested += () => _capture?.BeginTextCapture();
                 _hotkeys.RegionCaptureRequested += () => _capture?.QuickRegionCapture();
+                _hotkeys.MeasureRequested += () => _capture?.BeginMeasure();
                 _hotkeys.Start();
                 var cur = _settings!.Current;
-                _hotkeys.Apply(cur.CaptureHotkey, cur.TextCaptureHotkey, cur.RegionCaptureHotkey);
+                _hotkeys.Apply(cur.CaptureHotkey, cur.TextCaptureHotkey, cur.RegionCaptureHotkey, cur.MeasureHotkey);
                 // Re-register whenever the user rebinds in the settings window.
-                _settings.Changed += ns => _hotkeys?.Apply(ns.CaptureHotkey, ns.TextCaptureHotkey, ns.RegionCaptureHotkey);
+                _settings.Changed += ns => _hotkeys?.Apply(
+                    ns.CaptureHotkey, ns.TextCaptureHotkey, ns.RegionCaptureHotkey, ns.MeasureHotkey);
             }
 
             // Forwarded actions from a second launch arrive on a pool thread — marshal to the UI thread.
@@ -187,6 +189,9 @@ public partial class App : Application
                 break;
             case CaptureAction.CaptureRegion:
                 _capture?.BeginRegionCapture();
+                break;
+            case CaptureAction.Measure:
+                _capture?.BeginMeasure();
                 break;
             case CaptureAction.ShowRecent:
             case CaptureAction.ShowSettings:

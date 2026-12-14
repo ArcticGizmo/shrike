@@ -26,6 +26,9 @@ desktops**.
 - **Trim and shrink** — cut the dead bits on a simple timeline, then export with a preset: *Slack-small*
   for a tiny clip, *Balanced*, *Most-compatible*, or GIF / animated WebP. A live size estimate shows
   the footprint before you commit.
+- **Measure on screen** — drag rulers across the screen to see how far apart things are, in pixels, with
+  a magnifier for pixel-exact ends. Ends snap to window and screen edges, so a window's width or the gap
+  between two windows is one drag. Draw as many as you like and copy the readings.
 - **Copy straight into Slack** — copy an image or the exported clip as a file and paste it right in, or
   save it to disk.
 - **Recent captures** — the last few shots are one click away from the tray or the editor's filmstrip,
@@ -56,6 +59,11 @@ Shrike has no main window — it's the amber-and-navy bird in your system tray.
   *Record region* in the tray), drag out the area, and use the control bar to pause or stop. On stop it
   opens the timeline editor: scrub, set in/out, cut a section, then **Export** with a preset and **Save**
   or **Copy file** to paste into Slack.
+- **Measure** — open the chooser and pick *Measure distance* (`M`). Drag between two points to draw a
+  ruler; hold `Shift` to keep it straight, drag an end to adjust it, nudge the selected end with the arrow
+  keys, right-click or `Del` to remove one, `Ctrl+C` to copy every reading, and `Esc` when you're done.
+  Hold `Ctrl` to start a new ruler from another ruler's end. Ends snap to nearby window and screen edges
+  (a dashed guide shows the edge); press `S` to turn snapping off or back on.
 - **Recent** — re-copy or re-open your last few captures from the tray's **Recent** menu or the
   editor's filmstrip.
 - **Settings** — tray → **Settings…** to rebind hotkeys, set your save folder/format, or turn on

@@ -41,6 +41,7 @@ public static class IpcProtocol
                 case "record": return CaptureAction.StartRecording;
                 case "recent": return CaptureAction.ShowRecent;
                 case "settings": return CaptureAction.ShowSettings;
+                case "measure": case "ruler": return CaptureAction.Measure;
             }
         }
         return CaptureAction.ShowOverlay;

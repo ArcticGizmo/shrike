@@ -17,4 +17,6 @@ public enum CaptureAction
     StartRecording,
     ShowRecent,
     ShowSettings,
+    /// <summary>Open the Measure tool (on-screen rulers).</summary>
+    Measure,
 }

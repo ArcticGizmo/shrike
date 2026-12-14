@@ -38,6 +38,9 @@ public sealed record AppSettings
     /// <summary>Goes straight to the "Region or window" picker, skipping the chooser. Unbound by default.</summary>
     public string RegionCaptureHotkey { get; init; } = "";
 
+    /// <summary>Goes straight to the Measure tool (on-screen rulers), skipping the chooser. Unbound by default.</summary>
+    public string MeasureHotkey { get; init; } = "";
+
     public DesktopBehaviour DesktopBehaviour { get; init; } = DesktopBehaviour.FollowMe;
 
     /// <summary>Max captures kept in the recent ring.</summary>

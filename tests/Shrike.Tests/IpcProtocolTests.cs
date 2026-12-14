@@ -9,6 +9,7 @@ public class IpcProtocolTests
     [InlineData(CaptureAction.CaptureRegion)]
     [InlineData(CaptureAction.StartRecording)]
     [InlineData(CaptureAction.ShowSettings)]
+    [InlineData(CaptureAction.Measure)]
     public void Format_then_parse_roundtrips(CaptureAction action)
     {
         Assert.True(IpcProtocol.TryParse(IpcProtocol.Format(action), out var parsed));
@@ -38,6 +39,8 @@ public class IpcProtocolTests
     [InlineData(new[] { "--full" }, CaptureAction.CaptureFullScreen)]
     [InlineData(new[] { "record" }, CaptureAction.StartRecording)]
     [InlineData(new[] { "--settings" }, CaptureAction.ShowSettings)]
+    [InlineData(new[] { "--measure" }, CaptureAction.Measure)]
+    [InlineData(new[] { "ruler" }, CaptureAction.Measure)]
     public void ActionFromArgs_maps_known_verbs(string[] args, CaptureAction expected)
     {
         Assert.Equal(expected, IpcProtocol.ActionFromArgs(args));

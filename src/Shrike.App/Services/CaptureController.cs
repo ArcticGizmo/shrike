@@ -28,6 +28,8 @@ internal sealed class CaptureController
 
     private readonly List<OverlayWindow> _overlays = [];
     private readonly List<DimWindow> _dimmers = [];
+    private readonly List<RulerOverlayWindow> _rulers = [];
+    private bool _rulerSnap = true; // Measure's S toggle, remembered for the rest of the app session
     private RegionSelectionSession? _session;
     private CapturedImage? _frozen;
     private bool _colorPickHandled;
@@ -83,6 +85,9 @@ internal sealed class CaptureController
             _menu.Activate();
             return;
         }
+        // Mid-measure: bring the rulers forward rather than freeze a screen with them painted on it.
+        if (FocusRulers())
+            return;
 
         DismissTextFeedback();
         var monitors = MonitorsOrFallback();
@@ -141,8 +146,10 @@ internal sealed class CaptureController
     private void RunChoice(CaptureMenuChoice choice, CapturedImage? frozen, int delaySeconds = 0)
     {
         // Remember the mode so the editor's quick "New capture" can repeat it. Recent just re-opens a
-        // shot, and Pipette and CopyText produce a colour or text (not an image), so none is a "capture" to repeat.
-        if (choice is not (CaptureMenuChoice.Recent or CaptureMenuChoice.Pipette or CaptureMenuChoice.CopyText))
+        // shot, and Pipette, CopyText and Measure produce a colour, text or a reading (not an image), so none
+        // is a "capture" to repeat.
+        if (choice is not (CaptureMenuChoice.Recent or CaptureMenuChoice.Pipette or CaptureMenuChoice.CopyText
+            or CaptureMenuChoice.Measure))
             _lastCaptureChoice = choice;
 
         switch (choice)
@@ -173,6 +180,9 @@ internal sealed class CaptureController
                 break;
             case CaptureMenuChoice.Pipette:
                 BeginColorPick(frozen);
+                break;
+            case CaptureMenuChoice.Measure:
+                BeginMeasure(frozen);
                 break;
             case CaptureMenuChoice.Recent:
                 // Open the editor on the newest capture; the filmstrip surfaces the rest.
@@ -290,6 +300,8 @@ internal sealed class CaptureController
     /// </summary>
     private void StartRegionSelection(CapturedImage? frozen, Action<PixelBounds> onCompleted, bool showFrozen)
     {
+        if (FocusRulers())
+            return;
         if (_overlays.Count > 0)
         {
             _overlays[0].Activate();
@@ -332,6 +344,8 @@ internal sealed class CaptureController
     /// </summary>
     public void BeginColorPick(CapturedImage? frozen = null)
     {
+        if (FocusRulers())
+            return;
         if (_overlays.Count > 0)
         {
             _overlays[0].Activate();
@@ -357,6 +371,66 @@ internal sealed class CaptureController
         }
 
         _onOverlayShown?.Invoke();
+    }
+
+    /// <summary>
+    /// Open the Measure tool: an overlay on every monitor over the frozen snapshot, where dragging draws a
+    /// ruler that reads out the distance in pixels. It stays up until Esc, so several rulers can be drawn,
+    /// adjusted and copied. The menu's "M", the optional Measure hotkey and <c>--measure</c> land here.
+    /// </summary>
+    public void BeginMeasure(CapturedImage? frozen = null)
+    {
+        if (FocusRulers())
+            return;
+        if (_overlays.Count > 0)
+        {
+            _overlays[0].Activate(); // a region/colour pick is already up — finish that first
+            return;
+        }
+
+        DismissTextFeedback();
+        var monitors = MonitorsOrFallback();
+        var snapshot = frozen ?? TryCaptureFrozen();
+        var board = new RulerBoard();
+
+        // Window edges to snap ruler ends to, listed BEFORE the overlays show (our own windows are skipped
+        // anyway). They match the frozen snapshot, which is what's being measured.
+        var snapper = new RulerSnapper(TopLevelWindows.Enumerate(), [.. monitors.Select(m => m.Bounds)])
+        {
+            Enabled = _rulerSnap,
+        };
+        snapper.Changed += () => _rulerSnap = snapper.Enabled;
+
+        foreach (var monitor in monitors)
+        {
+            var overlay = new RulerOverlayWindow(board, snapper, monitor, snapshot);
+            overlay.Finished += CloseRulers;
+            overlay.SettingsRequested += () => OpenSettings?.Invoke();
+            _rulers.Add(overlay);
+            overlay.Show();
+        }
+
+        _onOverlayShown?.Invoke();
+    }
+
+    /// <summary>If the Measure tool is open, bring it forward and return true.</summary>
+    private bool FocusRulers()
+    {
+        if (_rulers.Count == 0)
+            return false;
+        _rulers[0].Activate();
+        return true;
+    }
+
+    private void CloseRulers()
+    {
+        // Defer so we never close a window from inside its own key event.
+        Dispatcher.UIThread.Post(() =>
+        {
+            foreach (var overlay in _rulers.ToArray())
+                overlay.Close();
+            _rulers.Clear();
+        });
     }
 
     private void OnColorPicked(PixelColor color)
