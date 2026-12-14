@@ -99,13 +99,13 @@
             <TextBlock Classes="section" Text="TOOLS" />
             <Button Name="PipetteButton" Classes="mode" Click="OnPickColour">
                 <Grid ColumnDefinitions="Auto,*,Auto">
-                    <TextBlock Grid.Column="0" Classes="key" Text="5" />
+                    <TextBlock Grid.Column="0" Classes="key" Text="P" />
                     <TextBlock Grid.Column="1" Text="Pick colour" Margin="8,0,0,0" />
                 </Grid>
             </Button>
             <Button Name="RecentButton" Classes="mode" Click="OnRecent">
                 <Grid ColumnDefinitions="Auto,*,Auto">
-                    <TextBlock Grid.Column="0" Classes="key" Text="6" />
+                    <TextBlock Grid.Column="0" Classes="key" Text="R" />
                     <TextBlock Grid.Column="1" Name="RecentText" Text="Recent captures" Margin="8,0,0,0" />
                 </Grid>
             </Button>
@@ -134,7 +134,7 @@
                 </Grid>
             </Button>
 
-            <TextBlock Text="1–6 / T / M pick  ·  D delay  ·  Esc cancel" FontSize="11" Foreground="#8A7C68"
+            <TextBlock Text="1–4 / P / R / T / M pick  ·  D delay  ·  Esc cancel" FontSize="11" Foreground="#8A7C68"
                        Margin="6,5,0,2" />
         </StackPanel>
     </Border>

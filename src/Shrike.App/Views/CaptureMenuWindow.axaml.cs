@@ -21,7 +21,7 @@ internal enum CaptureMenuChoice
 
 /// <summary>
 /// A small popup that appears at the cursor when the single capture hotkey fires, letting the user pick a
-/// capture mode (grouped as SCREENSHOT / RECORD / TOOLS; 1–6, T, M or click; Esc / click-away cancels). It also
+/// capture mode (grouped as SCREENSHOT / RECORD / TOOLS; 1–4, P, R, T, M or click; Esc / click-away cancels). It also
 /// carries a self-timer "Delay" modifier (D cycles Off → 3 → 5 → 10s) that applies to the screenshot
 /// modes only — the chosen delay is read back via <see cref="DelaySeconds"/> when a mode is picked.
 /// </summary>
@@ -96,8 +96,8 @@ public partial class CaptureMenuWindow : Window
             case Key.D2 or Key.NumPad2: Choose(CaptureMenuChoice.Monitor); break;
             case Key.D3 or Key.NumPad3: Choose(CaptureMenuChoice.AllMonitors); break;
             case Key.D4 or Key.NumPad4: Choose(CaptureMenuChoice.Record); break;
-            case Key.D5 or Key.NumPad5: Choose(CaptureMenuChoice.Pipette); break;
-            case Key.D6 or Key.NumPad6 when HasRecent: Choose(CaptureMenuChoice.Recent); break;
+            case Key.P: Choose(CaptureMenuChoice.Pipette); break;
+            case Key.R when HasRecent: Choose(CaptureMenuChoice.Recent); break;
             case Key.T: Choose(CaptureMenuChoice.CopyText); break;
             case Key.M: Choose(CaptureMenuChoice.Measure); break;
             case Key.D: CycleDelay(); break;

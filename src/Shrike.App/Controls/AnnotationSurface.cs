@@ -30,6 +30,8 @@ public enum AnnotationTool
     Text,
     StepBadge,
     Crop,
+    /// <summary>Click the image to sample a colour (raises <see cref="AnnotationSurface.ColorSampled"/>), then return to the previous tool.</summary>
+    Eyedropper,
     /// <summary>Transient: drag out an area to extract text from, then return to the previous tool.</summary>
     TextRegion,
 }
@@ -135,6 +137,31 @@ public sealed class AnnotationSurface : UserControl
     /// <summary>Raised with the index of an overlay line the user clicked.</summary>
     public event Action<int>? TextLineClicked;
 
+    // ---- eyedropper (sample a colour from the image) ----
+    private AnnotationTool _toolBeforeEyedropper = AnnotationTool.Freehand;
+    /// <summary>The flattened view (capture + annotations) the eyedropper samples, so it picks what you see.
+    /// Built lazily on first hover and dropped whenever the canvas re-renders.</summary>
+    private CapturedImage? _sampleSource;
+    private readonly Canvas _overlay = new() { IsHitTestVisible = false };
+    private readonly Border _loupe;
+    private readonly Image _loupeImage = new() { Width = LoupeView, Height = LoupeView, Stretch = Stretch.Fill };
+    private readonly Border _loupeSwatch = new()
+    {
+        Width = 13, Height = 13, CornerRadius = new CornerRadius(3),
+        BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 0, 0, 0)), BorderThickness = new Thickness(1),
+    };
+    private readonly TextBlock _loupeText = new()
+    {
+        FontFamily = new FontFamily("Consolas,monospace"), FontSize = 11,
+        Foreground = new SolidColorBrush(Color.Parse("#EDE6DA")), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+    };
+    private const int LoupeHalf = 5;          // samples (2*half+1)² pixels around the cursor
+    private const double LoupeView = 99;      // magnified sample size (DIP) — 9 DIP per pixel
+    private static readonly Color LoupeOutside = Color.Parse("#100E0A");
+
+    /// <summary>Raised with the colour the eyedropper picked. The editor decides what to do with it.</summary>
+    public event Action<PixelColor>? ColorSampled;
+
     private AnnotationTool _tool = AnnotationTool.None;
 
     /// <summary>Active tool. Switching tools commits any text edit in progress.</summary>
@@ -147,8 +174,24 @@ public sealed class AnnotationSurface : UserControl
             CommitTextEdit();
             ClearSelection();
             Cursor = Cursor.Default;
+            if (value == AnnotationTool.Eyedropper && _tool != AnnotationTool.TextRegion)
+                _toolBeforeEyedropper = _tool;
+            var eyedropperChanged = value == AnnotationTool.Eyedropper || _tool == AnnotationTool.Eyedropper;
             _tool = value;
+            if (value == AnnotationTool.Eyedropper) Cursor = CrossCursor;
+            else _loupe.IsVisible = false;
+            // Recognised-text boxes swallow clicks; while picking a colour they must let the click through.
+            if (eyedropperChanged && _textLines is not null) Rerender();
         }
+    }
+
+    /// <summary>True while the eyedropper is armed (so Esc can back out of it).</summary>
+    public bool IsPickingColor => _tool == AnnotationTool.Eyedropper;
+
+    /// <summary>Leave the eyedropper without picking, returning to the tool it was armed from.</summary>
+    public void CancelColorPick()
+    {
+        if (_tool == AnnotationTool.Eyedropper) Tool = _toolBeforeEyedropper;
     }
 
     public string StrokeColorHex { get; set; } = "#F5A524";
@@ -180,13 +223,55 @@ public sealed class AnnotationSurface : UserControl
         _scroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
         _scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         _scroller.Content = _canvas;
-        Content = _scroller;
+
+        // The eyedropper loupe floats above the scroller (not inside the canvas) so it isn't clipped at
+        // the image edge or wiped by Rerender.
+        var magnifier = new Panel { Width = LoupeView, Height = LoupeView, ClipToBounds = true };
+        RenderOptions.SetBitmapInterpolationMode(_loupeImage, BitmapInterpolationMode.None);
+        magnifier.Children.Add(_loupeImage);
+        var cell = LoupeView / (LoupeHalf * 2 + 1);
+        magnifier.Children.Add(new Rectangle
+        {
+            Width = cell + 2, Height = cell + 2, Stroke = Brushes.White, StrokeThickness = 1,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        });
+        _loupe = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#E014110D")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#F5A524")),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(6),
+            IsVisible = false,
+            Child = new StackPanel
+            {
+                Spacing = 5,
+                Children =
+                {
+                    magnifier,
+                    new StackPanel
+                    {
+                        Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6,
+                        HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                        Children = { _loupeSwatch, _loupeText },
+                    },
+                },
+            },
+        };
+        _overlay.Children.Add(_loupe);
+
+        var root = new Panel();
+        root.Children.Add(_scroller);
+        root.Children.Add(_overlay);
+        Content = root;
 
         _baseImage.IsHitTestVisible = false;
 
         _canvas.PointerPressed += OnPressed;
         _canvas.PointerMoved += OnMoved;
         _canvas.PointerReleased += OnReleased;
+        _canvas.PointerExited += (_, _) => _loupe.IsVisible = false;
         PointerWheelChanged += OnWheel;
 
         SizeChanged += (_, _) => Layout();
@@ -201,6 +286,7 @@ public sealed class AnnotationSurface : UserControl
         _textRegion = null;
         _selectedIndex = -1;
         _cropRect = null;
+        _sampleSource = null;
         if (_document is not null) _document.Changed -= Rerender;
         _image = image;
         _document = document;
@@ -234,6 +320,8 @@ public sealed class AnnotationSurface : UserControl
 
     private void Rerender()
     {
+        _sampleSource = null; // the composite changed (or may have) — resample on the next eyedropper hover
+
         // Drop everything except the base image, then rebuild from the document at the current scale.
         for (var i = _canvas.Children.Count - 1; i >= 0; i--)
         {
@@ -365,6 +453,8 @@ public sealed class AnnotationSurface : UserControl
 
         var canvasPoint = e.GetPosition(_canvas);
 
+        if (Tool == AnnotationTool.Eyedropper) { PickColorAt(canvasPoint); return; }
+
         // Select tool: grabbing a handle of the selected annotation resizes/rotates it; otherwise pick
         // the annotation under the cursor and start a move if there is one.
         if (Tool == AnnotationTool.None)
@@ -413,6 +503,8 @@ public sealed class AnnotationSurface : UserControl
         if (_movingSelection) { DragSelection(e.GetPosition(_canvas)); return; }
 
         if (_editGrip != EditGrip.None) { DragEditHandle(e.GetPosition(_canvas), e.KeyModifiers); return; }
+
+        if (Tool == AnnotationTool.Eyedropper) { UpdateLoupe(e.GetPosition(_canvas), e.GetPosition(this)); return; }
 
         // Crop handle drag: resize the grabbed edge/corner or move the whole rect, live.
         if (_cropGrip != CropGrip.None)
@@ -1019,7 +1111,7 @@ public sealed class AnnotationSurface : UserControl
         var hover = new SolidColorBrush(Color.FromArgb(0x70, 0xF5, 0xA5, 0x24));
         var edge = new SolidColorBrush(Color.FromArgb(0xB0, 0xF5, 0xA5, 0x24));
         const double pad = 2;
-        var clickable = Tool != AnnotationTool.TextRegion;
+        var clickable = Tool is not AnnotationTool.TextRegion and not AnnotationTool.Eyedropper;
 
         for (var i = 0; i < _textLines.Count; i++)
         {
@@ -1044,6 +1136,76 @@ public sealed class AnnotationSurface : UserControl
             box.PointerPressed += (_, e) => { e.Handled = true; TextLineClicked?.Invoke(index); };
             _canvas.Children.Add(box);
         }
+    }
+
+    // ---- eyedropper ----
+
+    /// <summary>The composited view to sample from, rendered once per change rather than per mouse move.</summary>
+    private CapturedImage? SampleSource() => _sampleSource ??= RenderFlattened();
+
+    /// <summary>Image pixel under a canvas point, or null when it falls outside the image.</summary>
+    private (int X, int Y)? PixelAt(Point canvasPoint)
+    {
+        if (_image is null) return null;
+        var x = (int)Math.Floor(canvasPoint.X / Scale);
+        var y = (int)Math.Floor(canvasPoint.Y / Scale);
+        return x < 0 || y < 0 || x >= _image.Width || y >= _image.Height ? null : (x, y);
+    }
+
+    private static Color ColorAt(CapturedImage src, int x, int y)
+    {
+        var off = (y * src.Width + x) * 4;
+        return Color.FromRgb(src.Bgra[off + 2], src.Bgra[off + 1], src.Bgra[off]);
+    }
+
+    private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+
+    /// <summary>Show the magnified pixels around the cursor with the centre pixel's colour, beside the pointer.</summary>
+    private void UpdateLoupe(Point canvasPoint, Point surfacePoint)
+    {
+        if (PixelAt(canvasPoint) is not { } centre || SampleSource() is not { } src)
+        {
+            _loupe.IsVisible = false;
+            return;
+        }
+
+        var (cx, cy) = centre;
+        const int size = LoupeHalf * 2 + 1;
+        var buffer = new byte[size * size * 4];
+        for (var row = 0; row < size; row++)
+        for (var col = 0; col < size; col++)
+        {
+            var x = cx - LoupeHalf + col;
+            var y = cy - LoupeHalf + row;
+            var c = x >= 0 && y >= 0 && x < src.Width && y < src.Height ? ColorAt(src, x, y) : LoupeOutside;
+            var o = (row * size + col) * 4;
+            buffer[o] = c.B; buffer[o + 1] = c.G; buffer[o + 2] = c.R; buffer[o + 3] = 0xFF;
+        }
+        _loupeImage.Source = BitmapConverter.ToBitmap(new CapturedImage(size, size, buffer, new PixelBounds(0, 0, size, size), src.CapturedAt));
+
+        var colour = ColorAt(src, cx, cy);
+        _loupeSwatch.Background = new SolidColorBrush(colour);
+        _loupeText.Text = Hex(colour);
+
+        // Sit beside the pointer, flipping away from the surface's right/bottom edges.
+        _loupe.Measure(Size.Infinity);
+        var (w, h) = (_loupe.DesiredSize.Width, _loupe.DesiredSize.Height);
+        var lx = surfacePoint.X + 20;
+        var ly = surfacePoint.Y + 20;
+        if (lx + w > Bounds.Width) lx = surfacePoint.X - w - 12;
+        if (ly + h > Bounds.Height) ly = surfacePoint.Y - h - 12;
+        Canvas.SetLeft(_loupe, Math.Clamp(lx, 0, Math.Max(0, Bounds.Width - w)));
+        Canvas.SetTop(_loupe, Math.Clamp(ly, 0, Math.Max(0, Bounds.Height - h)));
+        _loupe.IsVisible = true;
+    }
+
+    /// <summary>Report the clicked pixel's colour and go back to the previous tool.</summary>
+    private void PickColorAt(Point canvasPoint)
+    {
+        if (PixelAt(canvasPoint) is not { } px || SampleSource() is not { } src) return;
+        var c = ColorAt(src, px.X, px.Y);
+        Tool = _toolBeforeEyedropper;
+        ColorSampled?.Invoke(new PixelColor(c.R, c.G, c.B));
     }
 
     // ---- click-to-place tools (text, step badges) ----

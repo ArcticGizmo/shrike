@@ -124,6 +124,7 @@ public partial class EditorWindow : Window
             _surface.CropChanged += RefreshDimensions;
             _surface.TextRegionPicked += OnTextRegionPicked;
             _surface.TextLineClicked += OnTextLineClicked;
+            _surface.ColorSampled += OnColorSampled;
         }
 
         if (_toolbarScroller is not null)
@@ -350,6 +351,7 @@ public partial class EditorWindow : Window
         {
             AnnotationTool.None => "Select · drag to move · drag handles to resize · knob to rotate (Shift snaps 15°)",
             AnnotationTool.Crop => "Drag to set the crop · drag the handles or inside to adjust · tiny drag outside to clear",
+            AnnotationTool.Eyedropper => "Eyedropper · click the image to take its colour for drawing · Esc to cancel",
             _ => $"Tool: {tool}",
         });
         RefreshActiveStates();
@@ -369,6 +371,7 @@ public partial class EditorWindow : Window
         Key.N => AnnotationTool.StepBadge,
         Key.B => AnnotationTool.Redaction,
         Key.C => AnnotationTool.Crop,
+        Key.P => AnnotationTool.Eyedropper,
         _ => null,
     };
 
@@ -417,6 +420,31 @@ public partial class EditorWindow : Window
         if (SettingsService.Instance is not { } settings) return;
         settings.Update(settings.Current with { CustomColors = CustomColorPalette.Remove(settings.Current.CustomColors, hex) });
         _colorPicker.SetPalette(CustomColorPalette.Parse(settings.Current.CustomColors));
+    }
+
+    /// <summary>
+    /// The eyedropper picked a colour: open the same HEX / RGB / HSL panel as the capture menu's Pick colour,
+    /// with an extra row to draw with it.
+    /// </summary>
+    private void OnColorSampled(PixelColor color)
+    {
+        RefreshActiveStates(); // the surface went back to the previous tool
+        SetStatus($"Picked {color.Hex}");
+        if (!OperatingSystem.IsWindows()) return;
+        var (x, y) = CursorPosition.Get();
+        ColorResultWindow.Show(color, new PixelPoint(x, y), () => UseAsDrawingColor(color.Hex));
+    }
+
+    /// <summary>Draw with a picked colour, keeping it in the custom palette like a colour-picker choice.</summary>
+    private void UseAsDrawingColor(string hex)
+    {
+        if (_surface is null) return;
+        _surface.StrokeColorHex = hex;
+        RefreshActiveStates();
+        SetStatus($"Colour {hex}");
+        if (PresetColors.Contains(hex, StringComparer.OrdinalIgnoreCase)) return;
+        if (SettingsService.Instance is { } settings)
+            settings.Update(settings.Current with { CustomColors = CustomColorPalette.Add(settings.Current.CustomColors, hex) });
     }
 
     private void OnStrokeClick(object? sender, RoutedEventArgs e)
@@ -786,13 +814,19 @@ public partial class EditorWindow : Window
         if (_surface?.IsEditingText == true || e.Handled) return;
         if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
-            // Each Esc backs out one layer, like most editors: an area pick, then a selected graphic, then
+            // Each Esc backs out one layer, like most editors: an area/colour pick, then a selected graphic, then
             // the extracted-text panel, and only then the editor itself.
             if (_surface?.IsPickingTextRegion == true)
             {
                 _surface.CancelTextRegionPick();
                 RefreshActiveStates();
                 SetStatus("Text extraction cancelled");
+            }
+            else if (_surface?.IsPickingColor == true)
+            {
+                _surface.CancelColorPick();
+                RefreshActiveStates();
+                SetStatus("Colour pick cancelled");
             }
             else if (_surface?.HasSelection == true) _surface.ClearSelection();
             else if (_textPanel?.IsVisible == true) CloseTextPanel();
