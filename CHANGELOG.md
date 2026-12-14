@@ -8,6 +8,14 @@ All notable changes to Shrike are recorded here, newest first. Dates are ISO-860
 
 ---
 
+## [v0.3.18] - 2026-12-14
+
+- Editor eyedropper (`P`) with a magnifier loupe
+- Eyedropper opens the HEX / RGB / HSL copy panel, plus "Use as drawing colour"
+- Capture menu: Pick colour is now `P`, Recent captures is `R`
+
+---
+
 ## [v0.3.17] - 2026-12-14
 
 - Measure distance (`M` in the capture menu): on-screen pixel rulers

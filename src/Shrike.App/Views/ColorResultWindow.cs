@@ -12,6 +12,7 @@ namespace Shrike.App.Views;
 /// <summary>
 /// The pipette result: a small panel showing the picked colour as a swatch plus its HEX / RGB / HSL
 /// forms. Clicking a row copies that form to the clipboard and toasts; Esc (or clicking away) closes.
+/// The editor's eyedropper opens the same panel with one extra row to draw with the colour.
 /// Built in code, like <see cref="ToastWindow"/>, so it needs no XAML/styles wired up.
 /// </summary>
 [SupportedOSPlatform("windows")]
@@ -22,7 +23,7 @@ public sealed class ColorResultWindow : Window
     // Parameterless ctor for the XAML designer only.
     public ColorResultWindow() : this(new PixelColor(58, 123, 213), new PixelPoint(0, 0)) { }
 
-    internal ColorResultWindow(PixelColor color, PixelPoint anchor)
+    internal ColorResultWindow(PixelColor color, PixelPoint anchor, Action? useForDrawing = null)
     {
         _anchor = anchor;
 
@@ -42,6 +43,11 @@ public sealed class ColorResultWindow : Window
         rows.Children.Add(BuildCopyRow("HEX", color.Hex));
         rows.Children.Add(BuildCopyRow("RGB", color.Rgb));
         rows.Children.Add(BuildCopyRow("HSL", color.Hsl));
+        if (useForDrawing is not null)
+        {
+            rows.Children.Add(new Border { Height = 1, Background = Brush("#322A1E"), Margin = new Thickness(4, 4) });
+            rows.Children.Add(BuildActionRow("Use as drawing colour", () => { useForDrawing(); Close(); }));
+        }
         rows.Children.Add(new TextBlock
         {
             Text = "Click a value to copy  ·  Esc to close",
@@ -134,6 +140,22 @@ public sealed class ColorResultWindow : Window
         return row;
     }
 
+    private Button BuildActionRow(string text, Action onClick)
+    {
+        var row = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(10, 8),
+            Background = Brush("#2A2318"),
+            Foreground = Brush("#EDE6DA"),
+            CornerRadius = new CornerRadius(8),
+            Content = new TextBlock { Text = text, FontSize = 13, VerticalAlignment = VerticalAlignment.Center },
+        };
+        row.Click += (_, _) => onClick();
+        return row;
+    }
+
     private void Copy(string value)
     {
         var hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
@@ -143,8 +165,8 @@ public sealed class ColorResultWindow : Window
     }
 
     /// <summary>Create and show the result panel near a screen point (call on the UI thread).</summary>
-    internal static void Show(PixelColor color, PixelPoint anchor)
-        => new ColorResultWindow(color, anchor).Show();
+    internal static void Show(PixelColor color, PixelPoint anchor, Action? useForDrawing = null)
+        => new ColorResultWindow(color, anchor, useForDrawing).Show();
 
     protected override void OnOpened(EventArgs e)
     {

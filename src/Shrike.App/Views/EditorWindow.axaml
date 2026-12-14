@@ -232,6 +232,17 @@
                         <TextBlock Classes="kbd" Text="C" />
                     </Panel>
                 </Button>
+                <Button Classes="tool" Tag="Eyedropper" Click="OnToolClick" ToolTip.Tip="Eyedropper — pick a colour from the image (P)">
+                    <Panel>
+                        <!-- Drawn upright (bulb, collar, tapered tube) and turned 45° about its centre. The box
+                             matches the shape's 11:23.5 aspect: Uniform stretch pins the geometry top-left rather
+                             than centring it, so a square box would rotate it off-centre (up and left). -->
+                        <Path Stretch="Uniform" Width="7" Height="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Fill="{Binding $parent[Button].Foreground}" RenderTransform="rotate(45deg)"
+                              Data="M3,7 L3,3 A3,3 0 0 1 9,3 L9,7 Z M0.5,7.8 L11.5,7.8 L11.5,10 L0.5,10 Z M3.8,10.8 L8.2,10.8 L8.2,19 L6,23.5 L3.8,19 Z" />
+                        <TextBlock Classes="kbd" Text="P" />
+                    </Panel>
+                </Button>
                 </WrapPanel>
 
                 <Border Classes="sep" />
