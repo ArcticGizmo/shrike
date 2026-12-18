@@ -1,5 +1,7 @@
 using System.Threading.Tasks;
+using Shrike.Core;
 using Velopack;
+using Velopack.Locators;
 using Velopack.Sources;
 
 namespace Shrike.App.Updates;
@@ -43,15 +45,84 @@ public static class UpdateChecker
     // (not Velopack-installed) and swallows any failure on installed ones.
     public const string DefaultFeedUrl = "https://github.com/ArcticGizmo/shrike";
 
+    /// <summary>A fresh manager over the release feed (or <see cref="FeedEnvVar"/>'s override). Cheap and I/O-free
+    /// until a check/download call. <paramref name="options"/> null keeps the install's own channel.</summary>
+    private static UpdateManager CreateManager(UpdateOptions? options = null)
+    {
+        var feed = Environment.GetEnvironmentVariable(FeedEnvVar);
+        return string.IsNullOrWhiteSpace(feed)
+            ? new UpdateManager(new GithubSource(DefaultFeedUrl, accessToken: null, prerelease: false), options)
+            : new UpdateManager(feed, options);
+    }
+
+    private static readonly Lazy<(BuildInstall Install, string? Channel)> Installation = new(() =>
+    {
+        try
+        {
+            var mgr = CreateManager();
+            if (!mgr.IsInstalled) return (BuildInstall.NotInstalled, null);
+            // The channel this copy was packed on (win = x64, win-arm64), read from its own sq.version.
+            var channel = VelopackLocator.IsCurrentSet ? VelopackLocator.Current.Channel : null;
+            return (mgr.IsPortable ? BuildInstall.Portable : BuildInstall.Installed, channel);
+        }
+        catch
+        {
+            return (BuildInstall.NotInstalled, null);
+        }
+    });
+
+    /// <summary>The "what am I running" line for About, e.g. <c>Windows ARM64 · win-arm64 channel</c>.</summary>
+    public static string Identity => BuildIdentity.Describe(Installation.Value.Install, Installation.Value.Channel);
+
+    /// <summary>True when this is an installed x64 copy running emulated on ARM64 Windows, so About offers the
+    /// one-time move to the native ARM64 build (<see cref="CheckNativeBuildAsync"/>). A portable copy can't
+    /// switch itself, any more than it can update.</summary>
+    public static bool CanSwitchToNativeBuild =>
+        Installation.Value.Install == BuildInstall.Installed && NativeBuild.SwitchChannel() is not null;
+
+    /// <summary>
+    /// Looks up the native build on its own channel (x64 → <c>win-arm64</c>). Applying the result moves this
+    /// install onto that channel for good: an install updates from the channel recorded in its current package.
+    /// Usually it's the same version as this one, a "lateral move" Velopack only offers with an explicit channel
+    /// and downgrades allowed. An ARM64 build *older* than what's running is refused rather than quietly
+    /// downgrading. Returns the update to apply, or a reason there isn't one. Never throws.
+    /// </summary>
+    public static async Task<(UpdateCheckResult? Update, string? Problem)> CheckNativeBuildAsync()
+    {
+        if (NativeBuild.SwitchChannel() is not { } channel)
+            return (null, "This copy of Shrike is already the native build.");
+        try
+        {
+            var manager = CreateManager(new UpdateOptions { ExplicitChannel = channel, AllowVersionDowngrade = true });
+            var update = await manager.CheckForUpdatesAsync().ConfigureAwait(false);
+            if (update is null)
+                return (null, "The latest release has no native ARM64 build yet. Try again after the next release.");
+
+            var target = update.TargetFullRelease.Version;
+            if (manager.CurrentVersion is { } current && target < current)
+                return (null, $"The newest ARM64 build is v{target}, older than this v{current}. Try again after the next release.");
+
+            return (new UpdateCheckResult
+            {
+                Availability = UpdateAvailability.Available,
+                CurrentVersion = manager.CurrentVersion?.ToString(),
+                AvailableVersion = target.ToString(),
+                Manager = manager,
+                Info = update,
+            }, null);
+        }
+        catch (Exception ex)
+        {
+            return (null, $"Couldn't look for the ARM64 build: {ex.Message}");
+        }
+    }
+
     /// <summary>Full-detail check used by the About window. Never throws.</summary>
     public static async Task<UpdateCheckResult> CheckDetailedAsync()
     {
-        var feed = Environment.GetEnvironmentVariable(FeedEnvVar);
         try
         {
-            var manager = string.IsNullOrWhiteSpace(feed)
-                ? new UpdateManager(new GithubSource(DefaultFeedUrl, accessToken: null, prerelease: false))
-                : new UpdateManager(feed);
+            var manager = CreateManager();
             if (!manager.IsInstalled)
                 return new UpdateCheckResult { Availability = UpdateAvailability.NotApplicable };
 

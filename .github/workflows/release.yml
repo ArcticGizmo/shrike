@@ -6,13 +6,31 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
-# Tag-triggered Velopack release (mirrors sprig). Shrike is Windows-only, so one job publishes, fetches
-# the bundled ffmpeg, packs, and creates the GitHub Release with the Velopack feed attached.
+# Tag-triggered Velopack release (mirrors perch). Two builds (Windows x64, Windows ARM64) each publish, fetch
+# their own architecture's bundled ffmpeg, and pack - but do NOT touch the GitHub Release. The final `release`
+# job `needs` both, so it runs only when both succeed: a failure on either means no release is published
+# (rather than a half-populated one). Re-running the failed job re-gates it.
 jobs:
-  release:
-    runs-on: windows-latest
+  build:
+    # One leg per architecture, each on a runner of that architecture, so the ARM64 build is published and
+    # packed natively. windows-11-arm is GitHub's hosted ARM64 runner (free for public repositories). The x64
+    # leg packs on Velopack's default "win" channel exactly as before, so its asset names
+    # (Shrike-win-Setup.exe, RELEASES, releases.win.json) and every existing install's update feed are
+    # unchanged. The ARM64 leg packs on "win-arm64": Shrike-win-arm64-Setup.exe, releases.win-arm64.json, ...
+    # - an ARM64 install's updater follows that channel on its own.
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            pack-args: ''
+          - arch: arm64
+            runner: windows-11-arm
+            pack-args: '--runtime win-arm64 --channel win-arm64'
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -30,14 +48,15 @@ jobs:
 
       - name: Publish
         run: |
-          dotnet publish src/Shrike.App/Shrike.App.csproj -c Release -r win-x64 --self-contained true `
+          dotnet publish src/Shrike.App/Shrike.App.csproj -c Release -r win-${{ matrix.arch }} --self-contained true `
             -p:Version=${{ steps.version.outputs.VERSION }} `
             -o publish/
 
-      # Drop the bundled ffmpeg.exe next to shrike.exe so it ships inside the package (the locator finds
-      # it first). Pinned + hash-verified in tools/fetch-ffmpeg.ps1.
+      # Drop the bundled ffmpeg.exe next to shrike.exe so it ships inside the package (the locator finds it
+      # first). Pinned per architecture + hash-verified in tools/fetch-ffmpeg.ps1, which also refuses an exe of
+      # the wrong architecture, so the ARM64 package never carries an emulated ffmpeg.
       - name: Fetch bundled ffmpeg
-        run: pwsh tools/fetch-ffmpeg.ps1 -OutDir publish
+        run: pwsh tools/fetch-ffmpeg.ps1 -OutDir publish -Arch ${{ matrix.arch }}
 
       - name: Pack with Velopack
         run: >
@@ -49,46 +68,71 @@ jobs:
           --mainExe shrike.exe
           --icon src/Shrike.App/Assets/shrike.ico
           --outputDir releases/
+          ${{ matrix.pack-args }}
 
-      # SHA256SUMS.txt is what install.ps1 verifies Shrike-win-Setup.exe against before running it, so it
-      # must describe exactly the bytes uploaded — generated here, after the pack.
-      - name: Generate SHA256SUMS.txt
+      # Everything in releases/: the Setup.exe (what install.ps1 downloads and verifies), the Velopack update
+      # feed the in-app updater reads (nupkg + RELEASES + releases.<channel>.json), and the portable .zip.
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}-release
+          path: releases/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    # The one job that writes: it creates the GitHub Release. It checks nothing out and builds nothing.
+    permissions:
+      contents: write
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      # Flatten both builds into the single flat namespace a GitHub Release has, then hash it. SHA256SUMS.txt
+      # is what install.ps1 verifies the installer against before running it, so it has to describe exactly the
+      # bytes that get uploaded - which is why it's generated here, from the artifacts about to be published.
+      - name: Collect artifacts and generate SHA256SUMS.txt
         run: |
-          $ErrorActionPreference = 'Stop'
-          $dir = Resolve-Path releases
+          set -euo pipefail
+          mkdir -p dist
+          # A duplicate basename across the two builds would make the manifest ambiguous and silently publish
+          # one of two different files under one name. Refuse rather than guess. (Velopack keeps them distinct:
+          # the ARM64 files carry their channel, e.g. Shrike-1.2.3-win-arm64-full.nupkg.)
+          while IFS= read -r f; do
+            dest="dist/$(basename "$f")"
+            if [ -e "$dest" ]; then
+              echo "::error::Two build artifacts are both named $(basename "$f") - refusing to publish an ambiguous release."
+              exit 1
+            fi
+            mv "$f" "$dest"
+          done < <(find artifacts -type f | LC_ALL=C sort)
 
-          if (-not (Test-Path -LiteralPath (Join-Path $dir 'Shrike-win-Setup.exe'))) {
-            Write-Host '::error::Shrike-win-Setup.exe is missing - install.ps1 depends on it.'
-            exit 1
-          }
+          # install.ps1 resolves these assets by name (the ARM64 one on ARM64 Windows); a release without one
+          # can't be installed by the one-liner on that architecture, so fail here rather than ship it.
+          for setup in Shrike-win-Setup.exe Shrike-win-arm64-Setup.exe; do
+            if [ ! -f "dist/$setup" ]; then
+              echo "::error::$setup is missing - install.ps1 depends on it."
+              exit 1
+            fi
+          done
 
-          $lines = Get-ChildItem -File -LiteralPath $dir |
-            Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object Name | ForEach-Object {
-            '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
-          }
+          # Generated outside dist/ and moved in, so the manifest can never hash itself.
+          ( cd dist && LC_ALL=C sha256sum -- * > ../SHA256SUMS.txt )
+          mv SHA256SUMS.txt dist/SHA256SUMS.txt
 
-          # Written outside releases/ and moved in, so the manifest can never hash itself.
-          $manifest = Join-Path $dir 'SHA256SUMS.txt'
-          $tmp = Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt'
-          [System.IO.File]::WriteAllText($tmp, ($lines -join "`n") + "`n")
-          Move-Item -LiteralPath $tmp -Destination $manifest -Force
+          # Prove the manifest matches each installer before publishing (the same check install.ps1 makes).
+          ( cd dist && grep -E '  Shrike-win(-arm64)?-Setup\.exe$' SHA256SUMS.txt | sha256sum -c - )
 
-          # Prove the manifest matches the installer before publishing (the same check install.ps1 makes).
-          $setup = Join-Path $dir 'Shrike-win-Setup.exe'
-          $want = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-          if (-not ((Get-Content -LiteralPath $manifest) -contains "$want  Shrike-win-Setup.exe")) {
-            Write-Host "::error::SHA256SUMS.txt does not match Shrike-win-Setup.exe ($want) - refusing to publish."
-            exit 1
-          }
-          Write-Host "Verified SHA256SUMS.txt describes Shrike-win-Setup.exe ($want)"
-
-          '### Published assets' | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          '```'                  | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          Get-Content -LiteralPath $manifest | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          '```'                  | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          echo '### Published assets' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat dist/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: releases/*
+          files: dist/*
           generate_release_notes: true

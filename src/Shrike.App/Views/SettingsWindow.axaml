@@ -265,6 +265,9 @@
                                 <TextBlock Name="VersionText" Foreground="#9A8F7D" FontSize="12"
                                            VerticalAlignment="Bottom" Margin="0,0,0,4" />
                             </StackPanel>
+                            <!-- Architecture (emulation flagged), install type and update channel. Selectable so it
+                                 can be pasted into a bug report. -->
+                            <SelectableTextBlock Name="BuildIdentityText" Foreground="#9A8F7D" FontSize="12" />
                             <TextBlock Classes="hint" Text="A snappy, tray-resident capture studio for Windows." />
                         </StackPanel>
 
@@ -285,6 +288,14 @@
                                     <Button Name="SimulateButton" Classes="tool" Content="Simulate an update"
                                             Click="OnSimulateUpdate" IsVisible="False"
                                             ToolTip.Tip="Dev only: plays a fake download through the progress bar. Nothing is downloaded or restarted." />
+                                </StackPanel>
+                                <!-- Only for an installed x64 copy on ARM64 Windows (UpdateChecker.CanSwitchToNativeBuild):
+                                     left alone it keeps updating to x64 under emulation. -->
+                                <StackPanel Name="NativeBuildPanel" Spacing="8" IsVisible="False">
+                                    <TextBlock Classes="hint" TextWrapping="Wrap"
+                                               Text="This PC is ARM64, but this copy of Shrike is the x64 build, running under emulation. Switch to the native ARM64 build: Shrike downloads it, restarts into it, and updates as ARM64 from then on. Your settings stay as they are." />
+                                    <Button Name="NativeBuildButton" Classes="tool" Content="Switch to the ARM64 build"
+                                            Click="OnSwitchToNativeBuild" HorizontalAlignment="Left" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>

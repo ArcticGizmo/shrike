@@ -8,6 +8,16 @@ All notable changes to Shrike are recorded here, newest first. Dates are ISO-860
 
 ---
 
+## [v0.3.19] - 2026-12-18
+
+- Fix: export no longer hits "Hardware encoder failed" without an Intel GPU
+- Native Windows on ARM64 build, with a native ffmpeg
+- Installer picks the ARM64 build on ARM64 PCs
+- x64 installs on ARM64 can switch to the native build (Settings → About)
+- About shows the build's architecture and update channel
+
+---
+
 ## [v0.3.18] - 2026-12-14
 
 - Editor eyedropper (`P`) with a magnifier loupe
