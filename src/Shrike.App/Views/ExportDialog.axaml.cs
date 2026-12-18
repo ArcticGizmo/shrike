@@ -46,6 +46,13 @@ public partial class ExportDialog : Window
         _ffmpegPath = ffmpegPath;
         InitializeComponent();
 
+        // Warm the hardware-encoder test encodes (cached) while the user picks a preset, so Export starts at once.
+        _ = Task.Run(() =>
+        {
+            HardwareEncoders.Best(ExportCodec.H264, ffmpegPath);
+            HardwareEncoders.Best(ExportCodec.H265, ffmpegPath);
+        });
+
         _presetBox = this.FindControl<ComboBox>("PresetBox")!;
         _noteText = this.FindControl<TextBlock>("NoteText")!;
         _specText = this.FindControl<TextBlock>("SpecText")!;
@@ -156,9 +163,10 @@ public partial class ExportDialog : Window
     private async Task RunExport(string outputPath, bool copyToClipboard)
     {
         var profile = Selected;
-        var hw = HardwareEncoders.Best(profile.Codec, _ffmpegPath);
-
         SetRunning(true, "Exporting…");
+        // Verifies candidates with a test encode on first use (~0.5s each), so keep it off the UI thread.
+        var ffmpegPath = _ffmpegPath;
+        var hw = await Task.Run(() => HardwareEncoders.Best(profile.Codec, ffmpegPath));
         var progress = new Progress<double>(v => _bar.Value = v);
         _exportCts = new CancellationTokenSource();
 
