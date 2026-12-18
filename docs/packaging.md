@@ -58,7 +58,8 @@ Recording/export need ffmpeg, bundled next to `shrike.exe` (where `Shrike.Core.R
 finds it first). [`tools/fetch-ffmpeg.ps1`](../tools/fetch-ffmpeg.ps1) downloads a **pinned, hash-verified**
 prebuilt GPL ffmpeg for the build's architecture (`-Arch x64|arm64`) and drops `ffmpeg.exe` into the
 publish folder; the release workflow runs it before `vpk pack`. x64 is Gyan's 7.1 full build; ARM64 is a
-BtbN `winarm64` GPL build (Gyan has no ARM64 build), pinned to a **month-end** autobuild because BtbN prunes
+BtbN `winarm64` GPL build (Gyan has no ARM64 build; it has no NVENC/QSV, so ARM64 exports use native
+libx264/libx265), pinned to a **month-end** autobuild because BtbN prunes
 its dailies. The script refuses an exe whose PE machine type doesn't match `-Arch`, so the ARM64 package
 can't carry an emulated ffmpeg. A pinned prebuilt (not a source build) is the reliable path in GitHub
 Actions — to update, change a pin's URL, run once with its `Sha256` empty to print the new hash, paste it

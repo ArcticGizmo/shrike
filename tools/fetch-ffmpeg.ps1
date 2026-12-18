@@ -41,7 +41,8 @@ $Pins = @{
         Url    = 'https://github.com/GyanD/codexffmpeg/releases/download/7.1/ffmpeg-7.1-full_build.zip'
         Sha256 = 'fa074a46b7bb862e37aa27ccd0522d22a1fe90aec3a950c8e0c0c8622e0a03d1'
     }
-    # BtbN/FFmpeg-Builds: the native Windows ARM64 GPL static build (libx264/libx265, nvenc, the same muxers).
+    # BtbN/FFmpeg-Builds: the native Windows ARM64 GPL static build (libx264/libx265, Media Foundation, the
+    # same gif/webp/mp4 muxers). It has NO nvenc/qsv encoders, so ARM64 exports encode in software (natively).
     # BtbN prunes its daily autobuilds but keeps every month-end one, so pin a month-end tag - a daily one
     # would 404 within weeks.
     arm64 = @{
