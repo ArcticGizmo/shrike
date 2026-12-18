@@ -6,6 +6,12 @@ All notable changes to Shrike are recorded here, newest first. Dates are ISO-860
 
 ## [Unreleased]
 
+- Fix: video export no longer fails over to slow software encoding on PCs without an Intel GPU (hardware encoders are now test-run before use)
+- Native Windows on ARM64 build, with a native ARM64 ffmpeg
+- The installer picks the ARM64 build on ARM64 PCs
+- An x64 install on ARM64 can switch to the native build from Settings → About
+- About shows the build's architecture and update channel, flagging emulation
+
 ---
 
 ## [v0.3.18] - 2026-12-14

@@ -3,8 +3,9 @@
     Installs Shrike on Windows.
 
 .DESCRIPTION
-    Downloads the Velopack installer (Shrike-win-Setup.exe) for a GitHub release, verifies it against the
-    SHA256SUMS.txt published alongside it, and runs it. Every update after that is in-app: open Shrike from
+    Downloads the Velopack installer for a GitHub release - Shrike-win-arm64-Setup.exe on ARM64 Windows,
+    Shrike-win-Setup.exe (x64) everywhere else - verifies it against the SHA256SUMS.txt published alongside
+    it, and runs it. Every update after that is in-app: open Shrike from
     the tray and choose About -> Check for updates.
 
     Designed to be run as a one-liner:
@@ -25,22 +26,27 @@
 .PARAMETER Repo
     owner/name of the GitHub repository to install from. Defaults to ArcticGizmo/shrike; override for a
     fork. Also reads $env:SHRIKE_REPO.
+
+.PARAMETER Arch
+    x64 or arm64. Defaults to the machine's own architecture, so an ARM64 PC gets the native ARM64 build
+    (Shrike-win-arm64-Setup.exe) and everything else the x64 one (Shrike-win-Setup.exe). Pass x64 to put the
+    x64 build on an ARM64 PC (it runs under emulation). Also reads $env:SHRIKE_ARCH.
 #>
 #Requires -Version 5.1
 param(
     [string] $Version = $env:SHRIKE_VERSION,
-    [string] $Repo    = $(if ($env:SHRIKE_REPO) { $env:SHRIKE_REPO } else { 'ArcticGizmo/shrike' })
+    [string] $Repo    = $(if ($env:SHRIKE_REPO) { $env:SHRIKE_REPO } else { 'ArcticGizmo/shrike' }),
+    [string] $Arch    = $env:SHRIKE_ARCH
 )
 
 # Failures are raised with `throw`, never `exit`: this script is normally executed by `iex` inside the
 # user's own shell, and `exit` there would close their session.
 function Install-Shrike {
     [CmdletBinding()]
-    param([string] $Version, [string] $Repo)
+    param([string] $Version, [string] $Repo, [string] $Arch)
 
     $ErrorActionPreference = 'Stop'
 
-    $SetupAsset = 'Shrike-win-Setup.exe'
     $SumsAsset  = 'SHA256SUMS.txt'
 
     # --- Preflight -------------------------------------------------------------------------------------
@@ -50,15 +56,27 @@ function Install-Shrike {
     if (-not [System.Environment]::Is64BitOperatingSystem) {
         throw 'Shrike ships as 64-bit only; this looks like a 32-bit Windows.'
     }
-    if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') {
-        Write-Warning 'ARM64 Windows detected. Shrike is x64-only, so it will run under emulation.'
-    }
+    $native = Get-NativeArch
+    $target = Resolve-TargetArch -Requested $Arch -Native $native
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 
     # --- Resolve the release ---------------------------------------------------------------------------
     $release = Get-ShrikeRelease -Repo $Repo -Version $Version
     $tag     = $release.tag_name
-    Write-Host "Installing Shrike $tag" -ForegroundColor Cyan
+    # Releases before the ARM64 build have no Shrike-win-arm64-Setup.exe, so an ARM64 machine falls back to
+    # the x64 installer for those (a pinned -Version, say) and runs it under emulation.
+    $setupPick  = Select-SetupAsset -Release $release -Arch $target
+    $SetupAsset = $setupPick.Name
+    $installed  = $setupPick.Arch
+    Write-Host "Installing Shrike $tag ($installed)" -ForegroundColor Cyan
+    if ($native -eq 'arm64' -and $installed -eq 'x64') {
+        if ($target -eq 'arm64') {
+            Write-Warning "Release $tag has no native ARM64 build, so the x64 build will run under emulation."
+        }
+        else {
+            Write-Warning 'Installing the x64 build on ARM64 Windows as asked; it will run under emulation.'
+        }
+    }
 
     $setupUrl = Get-AssetUrl -Release $release -Name $SetupAsset
     $sumsUrl  = Get-AssetUrl -Release $release -Name $SumsAsset
@@ -122,6 +140,65 @@ The download has been deleted. Retry; if it keeps failing, report it at $(Get-Re
 }
 
 function Get-RepoUrl { param([string] $Repo) "https://github.com/$Repo" }
+
+# The machine's own architecture, 'arm64' or 'x64' - not this PowerShell process's. Everything that describes
+# the current process reports x64 when the process is itself emulated: an x64 PowerShell on ARM64 Windows sees
+# PROCESSOR_ARCHITECTURE=AMD64 with no PROCESSOR_ARCHITEW6432, and .NET Framework's
+# RuntimeInformation.OSArchitecture says X64 too (verified in perch on an ARM64 laptop). The machine-wide
+# PROCESSOR_ARCHITECTURE in the registry is the native value from any process, and HKLM\SYSTEM is not subject
+# to registry redirection, so read that and only fall back to the environment if it can't be read.
+function Get-NativeArch {
+    $machine = $null
+    try {
+        $machine = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' `
+                -Name PROCESSOR_ARCHITECTURE -ErrorAction Stop).PROCESSOR_ARCHITECTURE
+    }
+    catch { }
+    ConvertTo-ShrikeArch -Machine $machine -Wow64 $env:PROCESSOR_ARCHITEW6432 -Process $env:PROCESSOR_ARCHITECTURE
+}
+
+# Maps raw Windows architecture names (ARM64, AMD64, x86) to the two builds Shrike ships, preferring the most
+# authoritative non-empty source.
+function ConvertTo-ShrikeArch {
+    param([string] $Machine, [string] $Wow64, [string] $Process)
+
+    $raw = @($Machine, $Wow64, $Process) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1
+    if ("$raw".Trim() -eq 'ARM64') { 'arm64' } else { 'x64' }
+}
+
+# The build to install: -Arch / $env:SHRIKE_ARCH when given, else the machine's own. The arm64 build can't run
+# on an x64 machine at all, so asking for it there fails here rather than in Velopack's Setup.
+function Resolve-TargetArch {
+    param([string] $Requested, [string] $Native)
+
+    if ([string]::IsNullOrWhiteSpace($Requested)) { return $Native }
+    $arch = switch ($Requested.Trim().ToLowerInvariant()) {
+        'x64'   { 'x64' }
+        'amd64' { 'x64' }
+        'arm64' { 'arm64' }
+        default { throw "Unknown architecture '$Requested' - use x64 or arm64." }
+    }
+    if ($arch -eq 'arm64' -and $Native -ne 'arm64') {
+        throw 'The arm64 build of Shrike only runs on ARM64 Windows; this machine is x64.'
+    }
+    $arch
+}
+
+# The installer asset for $Arch, as { Name; Arch }: Arch is the build actually chosen. The x64 installer keeps
+# its original name (Velopack's default 'win' channel), so existing installs and older releases are unchanged;
+# the ARM64 one is packed on the 'win-arm64' channel. A release from before the ARM64 build has no ARM64
+# installer, and an ARM64 machine then gets the x64 one, which runs under emulation.
+function Select-SetupAsset {
+    param($Release, [string] $Arch)
+
+    $x64 = [pscustomobject]@{ Name = 'Shrike-win-Setup.exe'; Arch = 'x64' }
+    if ($Arch -ne 'arm64') { return $x64 }
+    $arm = 'Shrike-win-arm64-Setup.exe'
+    if (@($Release.assets | Where-Object { $_.name -eq $arm }).Count -gt 0) {
+        return [pscustomobject]@{ Name = $arm; Arch = 'arm64' }
+    }
+    $x64
+}
 
 # The GitHub release metadata for $Version, or the latest release when it's blank.
 function Get-ShrikeRelease {
@@ -217,4 +294,4 @@ function Save-File {
     Write-Host ("  downloaded {0} ({1:N1} MB)" -f $Label, ((Get-Item -LiteralPath $OutFile).Length / 1MB))
 }
 
-Install-Shrike -Version $Version -Repo $Repo
+Install-Shrike -Version $Version -Repo $Repo -Arch $Arch

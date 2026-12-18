@@ -47,7 +47,7 @@ public partial class SettingsWindow : Window
     private TextBlock _updateStatus = null!, _updateDetail = null!, _navUpdateText = null!;
     private Panel _updateProgressPanel = null!, _navUpdatePanel = null!;
     private ProgressBar _updateBar = null!, _navUpdateBar = null!;
-    private Button _checkButton = null!, _applyButton = null!, _simulateButton = null!;
+    private Button _checkButton = null!, _applyButton = null!, _simulateButton = null!, _nativeBuildButton = null!;
     private Control _navUpdateDot = null!;
     private UpdateCheckResult? _pendingUpdate;
     private bool _updating;
@@ -100,6 +100,9 @@ public partial class SettingsWindow : Window
         _simulateButton.IsVisible = AppProfile.IsDev;
 
         Find<TextBlock>("VersionText").Text = "v" + AppVersion.Current;
+        Find<SelectableTextBlock>("BuildIdentityText").Text = UpdateChecker.Identity;
+        _nativeBuildButton = Find<Button>("NativeBuildButton");
+        Find<Control>("NativeBuildPanel").IsVisible = UpdateChecker.CanSwitchToNativeBuild;
         Find<TextBlock>("NavVersionText").Text = $"Shrike v{AppVersion.Current}";
 
         _desktopBox.ItemsSource = new[] { "Bring the window to me", "Open a new window here" };
@@ -326,12 +329,36 @@ public partial class SettingsWindow : Window
     private async void OnApply(object? sender, RoutedEventArgs e)
     {
         if (_pendingUpdate is not { } update || _updating) return;
-        var version = update.AvailableVersion;
+        await DownloadAndRestart(update, $"Downloading v{update.AvailableVersion}…",
+            $"Installing v{update.AvailableVersion} — Shrike will restart…");
+    }
 
+    /// <summary>Moves an emulated x64 install onto the native ARM64 build's channel and restarts into it
+    /// (<see cref="UpdateChecker.CheckNativeBuildAsync"/>).</summary>
+    private async void OnSwitchToNativeBuild(object? sender, RoutedEventArgs e)
+    {
+        if (_updating) return;
+        SetUpdating(true);
+        ShowProgress("Looking for the native ARM64 build…", null);
+
+        var (update, problem) = await UpdateChecker.CheckNativeBuildAsync();
+        if (update is null)
+        {
+            HideProgress();
+            _updateStatus.Text = problem;
+            SetUpdating(false);
+            return;
+        }
+
+        await DownloadAndRestart(update, $"Downloading the ARM64 build (v{update.AvailableVersion})…",
+            "Switching to the ARM64 build — Shrike will restart…");
+    }
+
+    private async Task DownloadAndRestart(UpdateCheckResult update, string downloading, string installing)
+    {
         SetUpdating(true);
         try
         {
-            var downloading = $"Downloading v{version}…";
             ShowProgress(downloading, 0);
 
             // Velopack reports from a worker thread, many times per percent; a late post must not drag the bar
@@ -346,7 +373,7 @@ public partial class SettingsWindow : Window
             }));
             done = true;
 
-            ShowProgress($"Installing v{version} — Shrike will restart…", null);
+            ShowProgress(installing, null);
             // Installing blocks the UI thread until the process exits, so let the final stage paint first.
             await Task.Delay(400);
             UpdateChecker.ApplyAndRestart(update);
@@ -391,6 +418,7 @@ public partial class SettingsWindow : Window
         _checkButton.IsEnabled = !updating;
         _applyButton.IsEnabled = !updating;
         _simulateButton.IsEnabled = !updating;
+        _nativeBuildButton.IsEnabled = !updating;
         _navUpdateDot.IsVisible = !updating && _pendingUpdate is not null;
     }
 
